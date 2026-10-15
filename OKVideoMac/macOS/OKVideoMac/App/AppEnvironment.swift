@@ -28,16 +28,14 @@ struct AppEnvironment {
 
     @MainActor
     static func live() throws -> AppEnvironment {
-        let directories = try runtimeDirectories()
         let processEnvironment = ProcessInfo.processInfo.environment
         if !isXCTestHost(environment: processEnvironment) {
             try ApplicationInstancePolicy.rejectOtherRunningApplication(
-                bundleIdentifier: Bundle.main.bundleIdentifier
-                    ?? "com.okvideomac.OKVideoMac",
-                currentProcessIdentifier:
-                    ProcessInfo.processInfo.processIdentifier
+                bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.MacBox.MacBox",
+                currentProcessIdentifier: ProcessInfo.processInfo.processIdentifier
             )
         }
+        let directories = try runtimeDirectories()
         // This lease is acquired before SQLite is opened, migrated, verified,
         // or recovered. A forced second launch must never reach database code.
         let applicationInstanceLease = try ApplicationInstanceLease(
@@ -56,7 +54,7 @@ struct AppEnvironment {
         let imageHTTPClient = URLSessionHTTPClient(
             configuration: imageConfiguration
         )
-        let databaseURL = directories.database.appendingPathComponent("OKVideoMac.sqlite3")
+        let databaseURL = directories.database.appendingPathComponent("MacBox.sqlite3")
         let databaseResult = try SQLiteStore.openRecovering(databaseURL: databaseURL)
         let player = PlayerLifecycleController(
             mode: PlayerTeardownMode.configured()
@@ -159,7 +157,7 @@ struct AppEnvironment {
     /// the SwiftUI app also constructs an AppState before the first test runs.
     /// Never let that test host open the user's real Application Support
     /// database. Each bootstrap receives an isolated directory so tests cannot
-    /// race a concurrently running installed copy of OKVideoMac either.
+    /// race a concurrently running installed copy of MacBox either.
     static func runtimeDirectories(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
@@ -171,7 +169,7 @@ struct AppEnvironment {
 
         let root = fileManager.temporaryDirectory
             .appendingPathComponent(
-                "OKVideoMac-XCTest-\(processIdentifier)-\(UUID().uuidString)",
+                "MacBox-XCTest-\(processIdentifier)-\(UUID().uuidString)",
                 isDirectory: true
             )
         return try AppDirectories(
@@ -191,7 +189,7 @@ struct AppEnvironment {
 }
 
 struct KeychainXtreamCredentialStore: XtreamCredentialStoring {
-    static let defaultService = "com.okvideomac.OKVideoMac.xtream.credentials.v1"
+    static let defaultService = "com.MacBox.MacBox.xtream.credentials.v1"
 
     let service: String
 
@@ -250,7 +248,7 @@ struct KeychainXtreamCredentialStore: XtreamCredentialStoring {
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] =
             kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        attributes[kSecAttrLabel as String] = "OKVideoMac Xtream account"
+        attributes[kSecAttrLabel as String] = "MacBox Xtream account"
         let addStatus = SecItemAdd(attributes as CFDictionary, nil)
         guard addStatus == errSecSuccess else {
             throw XtreamCredentialStoreError.keychain(
@@ -371,7 +369,7 @@ enum ApplicationInstancePolicy {
         throw AppError.database(
             L10n.string(
                 "app.instance.conflict",
-                fallback: "Another OKVideoMac instance is running (%@). This instance did not open the shared database to protect your data. Close the older version or duplicate copy, then try again.",
+                fallback: "Another MacBox instance is running (%@). This instance did not open the shared database to protect your data. Close the older version or duplicate copy, then try again.",
                 location
             )
         )
@@ -406,7 +404,7 @@ final class ApplicationInstanceLease {
                 throw AppError.database(
                     L10n.string(
                         "app.instance.database-in-use",
-                        fallback: "Another OKVideoMac instance is using the application database. This instance did not open it to protect your data."
+                        fallback: "Another MacBox instance is using the application database. This instance did not open it to protect your data."
                     )
                 )
             }

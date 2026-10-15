@@ -2365,7 +2365,7 @@ struct PlayerView: View {
     private func chooseScreenshotLocation() {
         let panel = NSSavePanel()
         panel.title = L10n.string("player.save-screenshot.title", fallback: "Save Playback Screenshot")
-        panel.nameFieldStringValue = "OKVideoMac-Screenshot.png"
+        panel.nameFieldStringValue = "MacBox-Screenshot.png"
         panel.allowedContentTypes = ["png", "jpg", "jpeg", "webp"]
             .compactMap { UTType(filenameExtension: $0) }
         panel.begin { response in

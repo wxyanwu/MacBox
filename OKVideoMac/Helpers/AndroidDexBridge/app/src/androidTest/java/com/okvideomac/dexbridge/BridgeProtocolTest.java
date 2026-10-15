@@ -1,4 +1,4 @@
-package com.okvideomac.dexbridge;
+package com.macbox.dexbridge;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -2068,6 +2068,18 @@ public final class BridgeProtocolTest extends TestCase {
         ));
         assertNotNull(encoded);
         assertEquals(raw, encoded);
+        URI fatcat = BridgeServer.kaiserNestedMediaURI(URI.create(
+                "http://127.0.0.1:7989?url="
+                        + "https://cdn.example/movie.mkv?key=a%2Bb&thread=8"
+        ));
+        assertEquals(raw, fatcat);
+        assertEquals(raw, BridgeServer.kaiserNestedMediaURI(URI.create(
+                "http://127.0.0.1:7989/?url="
+                        + "https://cdn.example/movie.mkv?key=a%2Bb&thread=8"
+        )));
+        assertNull(BridgeServer.kaiserNestedMediaURI(URI.create(
+                "http://127.0.0.1:7988/?url=https://cdn.example/movie.mkv"
+        )));
         assertNull(BridgeServer.kaiserNestedMediaURI(URI.create(
                 "http://127.0.0.1:38125/proxy?url=https://cdn.example/movie.mkv"
         )));
@@ -2105,6 +2117,19 @@ public final class BridgeProtocolTest extends TestCase {
                         "owner", "configuration", "site", "", "another-jar"
                 );
         assertNull(BridgeServer.wexKaiserCredentialKey(other, quark));
+        BridgeProviderOwnerRegistry.Binding fatcat =
+                new BridgeProviderOwnerRegistry.Binding(
+                        "owner", "configuration", "site", "",
+                        "46da6b6a6a111d7924717db2ae790de3"
+                );
+        URI fatcatQuark = URI.create("http://127.0.0.1:7989?url="
+                + "https://dl-c-zb-u.drive.quark.cn/movie.mp4");
+        assertEquals("Wex_quark_cookie",
+                BridgeServer.wexKaiserCredentialKey(fatcat, fatcatQuark));
+        assertNull(BridgeServer.wexKaiserCredentialKey(fatcat, quark));
+        assertNull(BridgeServer.wexKaiserCredentialKey(fatcat, URI.create(
+                "http://127.0.0.1:7989?url=https://quark.cn.evil.invalid/file"
+        )));
     }
 
     public void testFongMiCompatibilityProxyUsesSeparateLoopbackPortAndLease()

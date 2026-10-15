@@ -1,4 +1,4 @@
-package com.okvideomac.dexbridge;
+package com.macbox.dexbridge;
 
 import org.json.JSONArray;
 import org.json.JSONObject;

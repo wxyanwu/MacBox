@@ -37,24 +37,24 @@ final class RuntimeMaintenanceTests: XCTestCase {
         try JSONEncoder().encode(manifest).write(to: layout.generation(generation.generationID).manifest)
         try JSONEncoder().encode(CurrentRuntimePointer(generationID: generation.generationID, activatedAt: Date())).write(to: layout.currentRuntimePointer)
         try fixture.write(download, "cached-download")
-        try fixture.write("avd/OKVideoMac_Runtime.avd/userdata-qemu.img", "KEEP-LOGIN")
-        try fixture.write("avd/OKVideoMac_Runtime.avd/encryptionkey.img", "KEEP-ENCRYPTION")
-        try fixture.write("avd/OKVideoMac_Runtime.ini", "KEEP-DEFINITION")
+        try fixture.write("avd/MacBox_Runtime.avd/userdata-qemu.img", "KEEP-LOGIN")
+        try fixture.write("avd/MacBox_Runtime.avd/encryptionkey.img", "KEEP-ENCRYPTION")
+        try fixture.write("avd/MacBox_Runtime.ini", "KEEP-DEFINITION")
         try fixture.write("home/.android/adbkey", "KEEP-KEY")
-        try fixture.write("Backups/OKVideoMac_Runtime-old/userdata", "KEEP-BACKUP")
+        try fixture.write("Backups/MacBox_Runtime-old/userdata", "KEEP-BACKUP")
         try fixture.write("runtime-selection.json", "{\"schemaVersion\":1,\"mode\":\"external\",\"externalSDKRoot\":\"/external-sdk\",\"revision\":2}")
         addTeardownBlock { try? FileManager.default.removeItem(at: support) }
         return fixture
     }
     private func assertDataKept(_ f: Fixture, file: StaticString = #filePath, line: UInt = #line) throws {
-        for (path, value) in [("avd/OKVideoMac_Runtime.avd/userdata-qemu.img", "KEEP-LOGIN"),
-                              ("avd/OKVideoMac_Runtime.avd/encryptionkey.img", "KEEP-ENCRYPTION"),
+        for (path, value) in [("avd/MacBox_Runtime.avd/userdata-qemu.img", "KEEP-LOGIN"),
+                              ("avd/MacBox_Runtime.avd/encryptionkey.img", "KEEP-ENCRYPTION"),
                               ("home/.android/adbkey", "KEEP-KEY"),
-                              ("Backups/OKVideoMac_Runtime-old/userdata", "KEEP-BACKUP")] {
+                              ("Backups/MacBox_Runtime-old/userdata", "KEEP-BACKUP")] {
             XCTAssertEqual(try String(contentsOf: f.layout.root.appendingPathComponent(path)), value, file: file, line: line)
         }
         XCTAssertTrue(f.exists("runtime-selection.json"), file: file, line: line)
-        XCTAssertTrue(f.exists("avd/OKVideoMac_Runtime.ini"), file: file, line: line)
+        XCTAssertTrue(f.exists("avd/MacBox_Runtime.ini"), file: file, line: line)
     }
     func testDryRunIsReadOnlyAndExcludesUserDataAndExternalPaths() async throws {
         let f = try fixture(), service = f.service()

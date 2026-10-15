@@ -42,7 +42,7 @@ print -r -- "$EXPECTED_CERTIFICATE" | grep -Eq '^[0-9a-f]{64}$' || {
     exit 1
 }
 
-SIGNING_ROOT="${OKVIDEOMAC_ANDROID_BRIDGE_SIGNING_ROOT:-$HOME/Library/Application Support/OKVideoMac/Signing}"
+SIGNING_ROOT="${OKVIDEOMAC_ANDROID_BRIDGE_SIGNING_ROOT:-$HOME/Library/Application Support/MacBox/Signing}"
 RELEASE_KEYSTORE="${OKVIDEOMAC_ANDROID_BRIDGE_KEYSTORE:-$SIGNING_ROOT/AndroidBridgeRelease.jks}"
 LEGACY_KEYSTORE="${OKVIDEOMAC_ANDROID_BRIDGE_LEGACY_KEYSTORE:-$HOME/.android/debug.keystore}"
 PASSWORD_FILE="$SIGNING_ROOT/AndroidBridgeRelease.password"

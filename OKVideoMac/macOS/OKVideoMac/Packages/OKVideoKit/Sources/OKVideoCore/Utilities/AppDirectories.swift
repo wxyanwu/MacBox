@@ -21,8 +21,8 @@ public struct AppDirectories: Equatable {
             create: true
         )
         try self.init(
-            applicationSupport: supportRoot.appendingPathComponent("OKVideoMac", isDirectory: true),
-            caches: cacheRoot.appendingPathComponent("OKVideoMac", isDirectory: true),
+            applicationSupport: supportRoot.appendingPathComponent("MacBox", isDirectory: true),
+            caches: cacheRoot.appendingPathComponent("MacBox", isDirectory: true),
             fileManager: fileManager
         )
     }

@@ -5,4 +5,4 @@
 - Only deliver and install the verified Release app. A Debug build may be used for a quick compile check, but it must never replace the Desktop app or be presented as the deliverable.
 - Never replace either installed copy when packaging or bundle verification fails.
 
-- Product branch: `main`; product name: MacBox. Preserve the internal Bundle ID and data paths until an explicit migration is implemented. Legacy OKVideoMac launch links should target the same MacBox installation.
+- Product branch: `main`; product name: MacBox. The macOS Bundle ID is `com.MacBox.MacBox`, and new data belongs in `~/Library/Application Support/MacBox`. This product starts with fresh data; do not reintroduce OKVideoMac data migration. Keep upstream attribution in source and legal notices.

@@ -77,7 +77,7 @@ public final class XtreamSiteProvider: SiteProvider, @unchecked Sendable {
         let normalizedUserAgent = userAgent.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        self.userAgent = normalizedUserAgent.isEmpty ? "OKVideoMac" : normalizedUserAgent
+        self.userAgent = normalizedUserAgent.isEmpty ? "MacBox" : normalizedUserAgent
         client = XtreamClient(
             endpoint: try XtreamEndpoint(
                 serverURL: configuration.serverBaseURL

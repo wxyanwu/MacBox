@@ -209,7 +209,7 @@ final class OKVideoMacTests: XCTestCase {
         let coordinator = AppRelaunchCoordinator(
             helperLauncher: helper,
             bundleURLProvider: { bundleURL },
-            bundleIdentifierProvider: { "com.okvideomac.OKVideoMac" },
+            bundleIdentifierProvider: { "com.MacBox.MacBox" },
             processIdentifierProvider: { 1_234 },
             terminationRequest: { terminationCount += 1 },
             terminationScheduler: scheduler
@@ -222,7 +222,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertEqual(helper.requests.first?.bundleURL, bundleURL)
         XCTAssertEqual(
             helper.requests.first?.bundleIdentifier,
-            "com.okvideomac.OKVideoMac"
+            "com.MacBox.MacBox"
         )
         XCTAssertFalse(helper.requests.first?.handshakeToken.isEmpty ?? true)
         XCTAssertEqual(terminationCount, 0)
@@ -261,7 +261,7 @@ final class OKVideoMacTests: XCTestCase {
             bundleURLProvider: {
                 URL(fileURLWithPath: "/Applications/OKVideoMac.app")
             },
-            bundleIdentifierProvider: { "com.okvideomac.OKVideoMac" },
+            bundleIdentifierProvider: { "com.MacBox.MacBox" },
             processIdentifierProvider: { 1_234 },
             terminationRequest: { terminationCount += 1 },
             terminationScheduler: scheduler
@@ -290,7 +290,7 @@ final class OKVideoMacTests: XCTestCase {
             bundleURLProvider: {
                 URL(fileURLWithPath: "/Applications/OKVideoMac.app")
             },
-            bundleIdentifierProvider: { "com.okvideomac.OKVideoMac" },
+            bundleIdentifierProvider: { "com.MacBox.MacBox" },
             processIdentifierProvider: { 1_234 },
             terminationRequest: { terminationCount += 1 },
             terminationScheduler: scheduler
@@ -372,7 +372,7 @@ final class OKVideoMacTests: XCTestCase {
             bundleURLProvider: {
                 URL(fileURLWithPath: "/Applications/OKVideoMac.app")
             },
-            bundleIdentifierProvider: { "com.okvideomac.OKVideoMac" },
+            bundleIdentifierProvider: { "com.MacBox.MacBox" },
             processIdentifierProvider: { 1_234 },
             terminationRequest: {},
             terminationScheduler: scheduler
@@ -522,16 +522,17 @@ final class OKVideoMacTests: XCTestCase {
             processIdentifier: 4242
         )
         let productionSupport = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/OKVideoMac")
+            .appendingPathComponent("Library/Application Support/MacBox")
 
         XCTAssertNotEqual(
             directories.applicationSupport.standardizedFileURL,
             productionSupport.standardizedFileURL
         )
         XCTAssertTrue(
-            directories.applicationSupport.path.contains("OKVideoMac-XCTest-4242-")
+            directories.applicationSupport.path.contains("MacBox-XCTest-4242-")
         )
     }
+
 
     func testProductionRuntimeDoesNotUseTestDirectoryPolicy() {
         XCTAssertFalse(AppEnvironment.isXCTestHost(environment: [:]))
@@ -11286,7 +11287,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertEqual(
             arguments,
             [
-                "-avd", "OKVideoMac_Runtime",
+                "-avd", "MacBox_Runtime",
                 "-port", "5554",
                 "-no-window",
                 "-no-audio",
@@ -11325,7 +11326,7 @@ final class OKVideoMacTests: XCTestCase {
                 adbAuthenticationMode: mode
             ),
             [
-                "-avd", "OKVideoMac_Runtime",
+                "-avd", "MacBox_Runtime",
                 "-port", "5554",
                 "-no-window",
                 "-no-audio",
@@ -11339,7 +11340,7 @@ final class OKVideoMacTests: XCTestCase {
         )
         XCTAssertEqual(
             AndroidDexBridgeRuntime.emulatorADBAuthenticationMode(
-                in: "emulator -avd OKVideoMac_Runtime -port 5554 -skip-adb-auth"
+                in: "emulator -avd MacBox_Runtime -port 5554 -skip-adb-auth"
             ),
             .legacySkipAuthCompatibility
         )
@@ -11362,7 +11363,7 @@ final class OKVideoMacTests: XCTestCase {
         )
         XCTAssertEqual(
             AndroidDexBridgeRuntime.emulatorADBAuthenticationMode(
-                in: "emulator -avd OKVideoMac_Runtime -port 5554"
+                in: "emulator -avd MacBox_Runtime -port 5554"
             ),
             .privateKeyBootProperty
         )
@@ -11496,7 +11497,7 @@ final class OKVideoMacTests: XCTestCase {
             )
         defer { try? FileManager.default.removeItem(at: root) }
         let runtime = root.appendingPathComponent(
-            "Application Support/OKVideoMac/AndroidRuntime",
+            "Application Support/MacBox/AndroidRuntime",
             isDirectory: true
         )
         let externalAndroidHome = root.appendingPathComponent(
@@ -12128,7 +12129,7 @@ final class OKVideoMacTests: XCTestCase {
         let runtime = root.appendingPathComponent("AndroidRuntime")
         let avdHome = runtime.appendingPathComponent("avd")
         let privateAVD = avdHome.appendingPathComponent(
-            "OKVideoMac_Runtime.avd"
+            "MacBox_Runtime.avd"
         )
         let studioAVD = avdHome.appendingPathComponent("Pixel_8.avd")
         try FileManager.default.createDirectory(
@@ -12146,7 +12147,7 @@ final class OKVideoMacTests: XCTestCase {
             to: studioAVD.appendingPathComponent("config.ini")
         )
         try Data("private-ini".utf8).write(
-            to: avdHome.appendingPathComponent("OKVideoMac_Runtime.ini")
+            to: avdHome.appendingPathComponent("MacBox_Runtime.ini")
         )
         let avdManifest = avdHome.appendingPathComponent(
             "avd-manifest.json"
@@ -12179,7 +12180,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertFalse(
             FileManager.default.fileExists(
                 atPath: avdHome.appendingPathComponent(
-                    "OKVideoMac_Runtime.ini"
+                    "MacBox_Runtime.ini"
                 ).path
             )
         )
@@ -12196,7 +12197,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertTrue(
             FileManager.default.fileExists(
                 atPath: result.directory.appendingPathComponent(
-                    "OKVideoMac_Runtime.avd/config.ini"
+                    "MacBox_Runtime.avd/config.ini"
                 ).path
             )
         )
@@ -12668,7 +12669,7 @@ final class OKVideoMacTests: XCTestCase {
         }
         let support = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac",
+                "Library/Application Support/MacBox",
                 isDirectory: true
             )
         let sdk = try androidIntegrationSDKRoot()
@@ -12727,7 +12728,7 @@ final class OKVideoMacTests: XCTestCase {
             XCTAssertFalse(stopped.shutdownForced)
             let managedAVD = support
                 .appendingPathComponent("AndroidRuntime/avd")
-                .appendingPathComponent("OKVideoMac_Runtime.avd")
+                .appendingPathComponent("MacBox_Runtime.avd")
             let remainingLocks = try FileManager.default
                 .contentsOfDirectory(atPath: managedAVD.path)
                 .filter { $0.lowercased().contains("lock") }
@@ -12751,7 +12752,7 @@ final class OKVideoMacTests: XCTestCase {
         let fileManager = FileManager.default
         let support = fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac",
+                "Library/Application Support/MacBox",
                 isDirectory: true
             )
         let sdk = try androidIntegrationSDKRoot()
@@ -12997,7 +12998,7 @@ final class OKVideoMacTests: XCTestCase {
         }
         let support = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac",
+                "Library/Application Support/MacBox",
                 isDirectory: true
             )
         let runtime = AndroidDexBridgeRuntime(
@@ -13024,7 +13025,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertNotNil(final.shutdownCompletedAt)
         let managedAVD = support
             .appendingPathComponent("AndroidRuntime/avd")
-            .appendingPathComponent("OKVideoMac_Runtime.avd")
+            .appendingPathComponent("MacBox_Runtime.avd")
         let remainingLocks = try FileManager.default
             .contentsOfDirectory(atPath: managedAVD.path)
             .filter { $0.lowercased().contains("lock") }
@@ -13043,7 +13044,7 @@ final class OKVideoMacTests: XCTestCase {
 
         let support = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac",
+                "Library/Application Support/MacBox",
                 isDirectory: true
             )
         let runtime = AndroidDexBridgeRuntime(
@@ -13117,7 +13118,7 @@ final class OKVideoMacTests: XCTestCase {
             launchAt: launch,
             stdoutURL: URL(fileURLWithPath: "/tmp/stdout"),
             stderrURL: URL(fileURLWithPath: "/tmp/stderr"),
-            arguments: ["-avd", "OKVideoMac_Runtime"],
+            arguments: ["-avd", "MacBox_Runtime"],
             environment: ["ANDROID_AVD_HOME": "<app-support>/AndroidRuntime/avd"]
         )
         recorder.processDidLaunch(pid: 1_797)
@@ -13934,15 +13935,15 @@ final class OKVideoMacTests: XCTestCase {
         )
         XCTAssertTrue(
             AndroidDexBridgeRuntime.commandMatches(
-                "/sdk/emulator -avd OKVideoMac_Runtime -port 5560",
-                avdName: "OKVideoMac_Runtime",
+                "/sdk/emulator -avd MacBox_Runtime -port 5560",
+                avdName: "MacBox_Runtime",
                 consolePort: 5_560
             )
         )
         XCTAssertFalse(
             AndroidDexBridgeRuntime.commandMatches(
                 "/sdk/emulator -avd Pixel_8 -port 5560",
-                avdName: "OKVideoMac_Runtime",
+                avdName: "MacBox_Runtime",
                 consolePort: 5_560
             )
         )
@@ -14067,9 +14068,9 @@ final class OKVideoMacTests: XCTestCase {
     func testAndroidBridgeTreatsGhostPackageAsMissingInstallation() {
         let ghostPackageDump = """
         Packages:
-          Package [com.okvideomac.dexbridge] (f592963):
+          Package [com.macbox.dexbridge] (f592963):
             pkg=null
-            codePath=/data/app/~~stale/com.okvideomac.dexbridge-stale
+            codePath=/data/app/~~stale/com.macbox.dexbridge-stale
             versionCode=999 targetSdk=27
             User 0: installed=true
         """
@@ -14081,9 +14082,9 @@ final class OKVideoMacTests: XCTestCase {
 
         let healthyPackageDump = """
         Packages:
-          Package [com.okvideomac.dexbridge] (44ce1f4):
-            pkg=Package{44ce1f4 com.okvideomac.dexbridge}
-            codePath=/data/app/~~valid/com.okvideomac.dexbridge-valid
+          Package [com.macbox.dexbridge] (44ce1f4):
+            pkg=Package{44ce1f4 com.macbox.dexbridge}
+            codePath=/data/app/~~valid/com.macbox.dexbridge-valid
             versionCode=51 minSdk=24 targetSdk=27
         """
         XCTAssertEqual(
@@ -14137,7 +14138,7 @@ final class OKVideoMacTests: XCTestCase {
     }
 
     func testAndroidBridgeParsesOwnedBaseAPKAndSHA256Output() {
-        let path = "/data/app/~~abc_123==/com.okvideomac.dexbridge-xyz==/base.apk"
+        let path = "/data/app/~~abc_123==/com.macbox.dexbridge-xyz==/base.apk"
         XCTAssertEqual(
             AndroidDexBridgeRuntime.installedAPKPath(
                 from: "package:\(path)\r\n"
@@ -14185,7 +14186,7 @@ final class OKVideoMacTests: XCTestCase {
             in: packageLine
         ).flatMap(Int.init)
 
-        XCTAssertEqual(packageName, "com.okvideomac.dexbridge")
+        XCTAssertEqual(packageName, "com.macbox.dexbridge")
         XCTAssertEqual(versionName, AndroidDexBridgeRuntime.bridgeVersion)
         XCTAssertEqual(versionCode, AndroidDexBridgeRuntime.bridgeVersionCode)
 
@@ -14495,7 +14496,7 @@ final class OKVideoMacTests: XCTestCase {
             AndroidDexBridgeRuntime.installedPackageContinuity(
                 from: """
                   userId=10123
-                  dataDir=/data/user/0/com.okvideomac.dexbridge
+                  dataDir=/data/user/0/com.macbox.dexbridge
                   firstInstallTime=2026-08-20 10:11:12
                 """
             )
@@ -14504,7 +14505,7 @@ final class OKVideoMacTests: XCTestCase {
             AndroidDexBridgeRuntime.installedPackageContinuity(
                 from: """
                   userId=10123
-                  dataDir=/data/user/0/com.okvideomac.dexbridge
+                  dataDir=/data/user/0/com.macbox.dexbridge
                   firstInstallTime=2026-08-20 10:11:12
                 """
             )
@@ -14530,7 +14531,7 @@ final class OKVideoMacTests: XCTestCase {
     func testAndroidBridgeDismissesOnlyItsExactCompatibilityWarning() {
         let windows = """
         Window #0 Window{1 u0 DeprecatedTargetSdkVersionDialog}:
-        Window #1 Window{2 u0 com.okvideomac.dexbridge/com.okvideomac.dexbridge.BridgeActivity}:
+        Window #1 Window{2 u0 com.macbox.dexbridge/com.macbox.dexbridge.BridgeActivity}:
         """
         XCTAssertTrue(
             AndroidDeprecatedTargetSDKWarningPolicy.shouldInspect(
@@ -14548,7 +14549,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertFalse(
             AndroidDeprecatedTargetSDKWarningPolicy.shouldInspect(
                 windowDump: windows.replacingOccurrences(
-                    of: "com.okvideomac.dexbridge",
+                    of: "com.macbox.dexbridge",
                     with: "com.example.other"
                 )
             )

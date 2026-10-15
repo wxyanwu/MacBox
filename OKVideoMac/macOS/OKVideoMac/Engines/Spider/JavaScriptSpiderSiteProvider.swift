@@ -2171,7 +2171,7 @@ struct AndroidRuntimeFailureError: LocalizedError, Sendable {
         case .adbUnavailable:
             return L10n.string("android.failure.adb-unavailable", fallback: "ADB is unavailable, so the dedicated Android Emulator cannot be connected.")
         case .adbPrivateServerFailed:
-            return L10n.string("android.failure.private-adb", fallback: "OKVideoMac could not start its isolated ADB service. The system ADB service was not connected or stopped.")
+            return L10n.string("android.failure.private-adb", fallback: "MacBox could not start its isolated ADB service. The system ADB service was not connected or stopped.")
         case .adbDeviceMissing, .adbSerialMissingTimeout:
             return L10n.string("android.failure.adb-device-missing", fallback: "Android Emulator is still running, but ADB did not find the target device.")
         case .adbDeviceOffline, .adbOfflineTimeout,
@@ -4076,7 +4076,7 @@ struct AndroidDeprecatedTargetSDKWarningPolicy {
     static func shouldInspect(windowDump: String) -> Bool {
         windowDump.contains("DeprecatedTargetSdkVersionDialog")
             && windowDump.contains(
-                "com.okvideomac.dexbridge/com.okvideomac.dexbridge.BridgeActivity"
+                "com.macbox.dexbridge/.BridgeActivity"
             )
     }
 
@@ -4213,7 +4213,7 @@ private struct AndroidSystemImageInspection {
             variant: image?.variant,
             architecture: image?.architecture,
             accepted: rejection == nil,
-            reason: rejection ?? "可用于 OKVideoMac 专用 AVD"
+            reason: rejection ?? "可用于 MacBox 专用 AVD"
         )
     }
 }
@@ -4658,7 +4658,7 @@ struct AndroidManagedAVDConfiguration {
 
 struct AndroidToolchainResolver {
     static let minimumBridgeAPILevel = 24
-    static let userSDKRootDefaultsKey = "OKVideoMac.AndroidSDKRoot"
+    static let userSDKRootDefaultsKey = "MacBox.AndroidSDKRoot"
 
     let applicationSupportDirectory: URL
     let homeDirectory: URL
@@ -4710,7 +4710,7 @@ struct AndroidToolchainResolver {
             return AndroidJavaRuntime(
                 home: selection.javaHome,
                 executable: selection.java,
-                source: "OKVideoMac Managed Runtime"
+                source: "MacBox Managed Runtime"
             )
         }
         if selectionMode == nil, hasManagedRuntimePointer {
@@ -4718,7 +4718,7 @@ struct AndroidToolchainResolver {
             return AndroidJavaRuntime(
                 home: selection.javaHome,
                 executable: selection.java,
-                source: "OKVideoMac Managed Runtime"
+                source: "MacBox Managed Runtime"
             )
         }
         return AndroidJavaRuntimeResolver(
@@ -5125,7 +5125,7 @@ enum AndroidRuntimeAdmissionError: LocalizedError, Sendable {
     case terminating
 
     var errorDescription: String? {
-        "OKVideoMac 正在退出，已拒绝重新启动 Android 兼容环境"
+        "MacBox 正在退出，已拒绝重新启动 Android 兼容环境"
     }
 }
 
@@ -5323,7 +5323,7 @@ struct AndroidEmulatorADBKeySignals: Codable, Equatable, Sendable {
     let reportedPublicKeySHA256: String?
 }
 
-/// Owns only the keypair below OKVideoMac's private Android Runtime home.
+/// Owns only the keypair below MacBox's private Android Runtime home.
 /// It never searches, reads, copies, replaces, or removes `$HOME/.android`.
 @inline(never)
 private func androidPrivatePEMLabel() -> String {
@@ -5340,7 +5340,7 @@ enum AndroidPrivateADBKeyManager {
     ) throws {
         if let type = itemType(at: directory), type != S_IFDIR {
             throw AppError.spider(
-                "OKVideoMac 私有 Android 目录不是普通目录，已拒绝继续"
+                "MacBox 私有 Android 目录不是普通目录，已拒绝继续"
             )
         }
         try fileManager.createDirectory(
@@ -5350,7 +5350,7 @@ enum AndroidPrivateADBKeyManager {
         )
         guard itemType(at: directory) == S_IFDIR else {
             throw AppError.spider(
-                "OKVideoMac 私有 Android 目录无法通过路径安全校验"
+                "MacBox 私有 Android 目录无法通过路径安全校验"
             )
         }
         try fileManager.setAttributes(
@@ -5375,7 +5375,7 @@ enum AndroidPrivateADBKeyManager {
                 .standardizedFileURL == paths.emulatorHome.standardizedFileURL,
               paths.privateKey.lastPathComponent == "adbkey",
               paths.publicKey.lastPathComponent == "adbkey.pub" else {
-            throw AppError.spider("拒绝在非 OKVideoMac 私有目录维护 ADB keypair")
+            throw AppError.spider("拒绝在非 MacBox 私有目录维护 ADB keypair")
         }
         for directory in [
             paths.runtimeDirectory,
@@ -5387,7 +5387,7 @@ enum AndroidPrivateADBKeyManager {
         for key in [paths.privateKey, paths.publicKey] {
             if let type = itemType(at: key), type != S_IFREG {
                 throw AppError.spider(
-                    "OKVideoMac 私有 ADB key 路径不是普通文件，已拒绝继续"
+                    "MacBox 私有 ADB key 路径不是普通文件，已拒绝继续"
                 )
             }
         }
@@ -5425,7 +5425,7 @@ enum AndroidPrivateADBKeyManager {
               let publicData = try? Data(contentsOf: stagingPaths.publicKey)
         else {
             throw AppError.spider(
-                "所选 Android SDK 未能生成有效的 OKVideoMac 私有 ADB keypair"
+                "所选 Android SDK 未能生成有效的 MacBox 私有 ADB keypair"
             )
         }
 
@@ -5438,7 +5438,7 @@ enum AndroidPrivateADBKeyManager {
         current = status(paths: paths, fileManager: fileManager)
         guard current.keyPairMatches == true else {
             throw AppError.spider(
-                "OKVideoMac 私有 ADB keypair 写入后校验失败"
+                "MacBox 私有 ADB keypair 写入后校验失败"
             )
         }
         return AndroidPrivateADBKeyProvisionResult(
@@ -5511,7 +5511,7 @@ enum AndroidPrivateADBKeyManager {
             return false
         }
         let challenge = Data(
-            "OKVideoMac private ADB keypair validation v1".utf8
+            "MacBox private ADB keypair validation v1".utf8
         )
         let algorithm = SecKeyAlgorithm.rsaSignatureMessagePKCS1v15SHA256
         guard SecKeyIsAlgorithmSupported(
@@ -5556,7 +5556,7 @@ enum AndroidPrivateADBKeyManager {
               itemType(at: paths.privateKey) == S_IFREG,
               itemType(at: paths.publicKey) == S_IFREG else {
             throw AppError.spider(
-                "OKVideoMac 私有 ADB keypair 无法通过路径安全校验"
+                "MacBox 私有 ADB keypair 无法通过路径安全校验"
             )
         }
         try fileManager.setAttributes(
@@ -6181,17 +6181,17 @@ actor AndroidRuntimeStartupSingleFlight {
 actor AndroidDexBridgeRuntime {
     static let bridgeVersion = "0.3.44"
     static let bridgeVersionCode = 56
-    static let bridgeApplicationID = "com.okvideomac.dexbridge"
+    static let bridgeApplicationID = "com.macbox.dexbridge"
     static let bridgeCertificateSHA256 =
         "33e95ef23b662f2629a23df892aaff52ae6216f7492cfb559a63d37247a059e0"
     private static let networkCheckInterval: TimeInterval = 30
     private static let manifestSchema = 1
-    private static let avdName = "OKVideoMac_Runtime"
+    private static let avdName = "MacBox_Runtime"
     private static let appSessionID = UUID().uuidString
     static let diagnosticModeEnvironmentKey =
         "OKVIDEOMAC_ANDROID_RUNTIME_DIAGNOSTICS"
     static let diagnosticModeDefaultsKey =
-        "OKVideoMac.AndroidRuntimeDiagnostics"
+        "MacBox.AndroidRuntimeDiagnostics"
     static let candidatePrivateADBServerPorts = Array(50_437...50_445)
     static let candidateConsolePorts = Array(
         stride(from: 5_554, through: 5_682, by: 2)
@@ -6313,7 +6313,7 @@ actor AndroidDexBridgeRuntime {
         let support = applicationSupportDirectory ?? fileManager
             .homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac",
+                "Library/Application Support/MacBox",
                 isDirectory: true
             )
         self.applicationSupportDirectory = support
@@ -7282,7 +7282,7 @@ actor AndroidDexBridgeRuntime {
                 if let bridgePID = try? runVerifiedADB(
                     identity,
                     toolchain: toolchain,
-                    ["shell", "pidof", "com.okvideomac.dexbridge"],
+                    ["shell", "pidof", "com.macbox.dexbridge"],
                     category: "diagnostic.bridge.pidof",
                     timeout: 5
                 ) {
@@ -7776,7 +7776,7 @@ actor AndroidDexBridgeRuntime {
                 matchingAVDProcessCount: matchingProcessCount
             ) else {
                 throw AppError.spider(
-                    "无法明确确认 OKVideoMac 专用 Emulator 已停止，已拒绝重建"
+                    "无法明确确认 MacBox 专用 Emulator 已停止，已拒绝重建"
                 )
             }
 
@@ -8298,7 +8298,7 @@ actor AndroidDexBridgeRuntime {
             toolchain: toolchain,
             [
                 "shell", "am", "force-stop",
-                "com.okvideomac.dexbridge"
+                "com.macbox.dexbridge"
             ]
         )
         try configurePortForwards(identity, toolchain: toolchain)
@@ -8689,7 +8689,7 @@ actor AndroidDexBridgeRuntime {
             }
             if case let .activateInstalledNewer(versionCode) = deploymentAction {
                 // A newer signed Bridge can remain in the managed emulator
-                // after the user tests a later OKVideoMac build. Android will
+                // after the user tests a later MacBox build. Android will
                 // reject an install -r downgrade, and uninstalling here would
                 // erase the user's cloud-drive login data. Start and validate
                 // the newer compatible Bridge instead.
@@ -9341,7 +9341,7 @@ actor AndroidDexBridgeRuntime {
             return bundled
         }
         throw AppError.spider(
-            "应用包缺少 AndroidDexBridge-release.apk，请重新构建 OKVideoMac"
+            "应用包缺少 AndroidDexBridge-release.apk，请重新构建 MacBox"
         )
     }
 
@@ -9354,7 +9354,7 @@ actor AndroidDexBridgeRuntime {
             toolchain: toolchain,
             [
                 "shell", "dumpsys", "package",
-                "com.okvideomac.dexbridge"
+                "com.macbox.dexbridge"
             ]
         ) else { return nil }
         return Self.installedVersionCode(from: output)
@@ -9502,7 +9502,7 @@ actor AndroidDexBridgeRuntime {
         guard let packageOutput = try? runVerifiedADB(
             identity,
             toolchain: toolchain,
-            ["shell", "pm", "path", "com.okvideomac.dexbridge"],
+            ["shell", "pm", "path", "com.macbox.dexbridge"],
             category: "adb.bridge.apk.path"
         ),
         let path = Self.installedAPKPath(from: packageOutput),
@@ -10244,7 +10244,7 @@ actor AndroidDexBridgeRuntime {
         }
         // Do not inherit Android Studio/Homebrew routing or user-home SDK
         // configuration. Every child sees one private home, AVD directory,
-        // ADB server port, and ADB identity owned by OKVideoMac.
+        // ADB server port, and ADB identity owned by MacBox.
         environment.removeValue(forKey: "ADB_SERVER_SOCKET")
         environment.removeValue(forKey: "ANDROID_ADB_SERVER_ADDRESS")
         environment.removeValue(forKey: "ANDROID_SDK_HOME")
@@ -10894,7 +10894,7 @@ actor AndroidDexBridgeRuntime {
                     )
                     throw AppError.spider(
                         "现有 Android 兼容环境与当前组件不兼容。"
-                            + "为保护登录数据，OKVideoMac 未自动覆盖；"
+                            + "为保护登录数据，MacBox 未自动覆盖；"
                             + "请在设置中选择“修复 Android Runtime…”进行可恢复重建。"
                     )
                 }
@@ -11134,7 +11134,7 @@ actor AndroidDexBridgeRuntime {
         } catch {
             throw AppError.spider(
                 "Android 兼容环境记录无法读取。为保护登录数据，"
-                    + "OKVideoMac 未自动覆盖；请执行可恢复重建。"
+                    + "MacBox 未自动覆盖；请执行可恢复重建。"
             )
         }
     }
@@ -11510,7 +11510,7 @@ actor AndroidDexBridgeRuntime {
             throw failure
         } catch {
             throw adbPrivateServerFailure(
-                "无法准备 OKVideoMac 私有 ADB keypair："
+                "无法准备 MacBox 私有 ADB keypair："
                     + sanitizedEmulatorText(
                         error.localizedDescription,
                         toolchain: toolchain
@@ -11545,7 +11545,7 @@ actor AndroidDexBridgeRuntime {
                ) {
                 // An executable match alone is insufficient: another tool
                 // can start the same SDK's adb on a high port. Reuse only the
-                // exact PID and birth identity recorded by OKVideoMac.
+                // exact PID and birth identity recorded by MacBox.
                 reusable.insert(port)
             }
         }
@@ -11555,7 +11555,7 @@ actor AndroidDexBridgeRuntime {
             occupied: occupied
         ) else {
             throw adbPrivateServerFailure(
-                "OKVideoMac 私有 ADB 端口范围已被其他进程占用"
+                "MacBox 私有 ADB 端口范围已被其他进程占用"
             )
         }
         privateADBServerPort = selectedPort
@@ -12842,7 +12842,7 @@ actor AndroidDexBridgeRuntime {
             toolchain: toolchain,
             [
                 "shell", "am", "start",
-                "-n", "com.okvideomac.dexbridge/.BridgeActivity",
+                "-n", "com.macbox.dexbridge/.BridgeActivity",
                 "--es", "okvideomac_runtime_generation", identity.generation
             ],
             category: "adb.bridge.start"

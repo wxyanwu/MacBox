@@ -54,7 +54,7 @@ private struct MatrixOptions {
         let defaultProductionRoot = FileManager.default
             .homeDirectoryForCurrentUser
             .appendingPathComponent(
-                "Library/Application Support/OKVideoMac/AndroidRuntime",
+                "Library/Application Support/MacBox/AndroidRuntime",
                 isDirectory: true
             )
         let profileValue = values["--environment-profile"]
@@ -1217,7 +1217,7 @@ private final class CandidateRunState {
         ], timeout: 8)
         _ = try adb([
             "shell", "am", "start",
-            "-n", "com.okvideomac.dexbridge/.BridgeActivity",
+            "-n", "com.macbox.dexbridge/.BridgeActivity",
             "--es", "okvideomac_runtime_generation",
             "matrix-\(evaluator.runID)-api\(plan.candidate.apiLevel)"
         ], timeout: 15)

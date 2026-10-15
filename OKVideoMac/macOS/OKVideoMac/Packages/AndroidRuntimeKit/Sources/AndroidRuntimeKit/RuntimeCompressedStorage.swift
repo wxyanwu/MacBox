@@ -54,7 +54,7 @@ public actor RuntimeCompressedStorage {
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
         let image = destination.appendingPathComponent(Self.imageName)
         _ = try await command([
-            "create", "-srcfolder", source.path, "-volname", "OKVideoMacRuntime",
+            "create", "-srcfolder", source.path, "-volname", "MacBoxRuntime",
             "-format", "ULMO", "-fs", "APFS", image.path
         ], timeout: 900)
         _ = try await command(["verify", image.path], timeout: 300)

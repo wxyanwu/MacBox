@@ -1,4 +1,4 @@
-package com.okvideomac.dexbridge;
+package com.macbox.dexbridge;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -51,6 +51,9 @@ final class BridgeServer {
     private static final String WEX_JAR_MD5 = "fc8f993c9297d38139363cd0e3db9853";
     private static final String LEGACY_WEX_JAR_MD5 =
             "8af3bd6512cac8c518a4c6d65c9f6539";
+    // The current Feimao JAR serves signed media through its 7989 root proxy.
+    private static final String FATCAT_JAR_MD5 =
+            "46da6b6a6a111d7924717db2ae790de3";
     private static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
     // The Mac client can issue 20 provider calls at once. Keep additional
     // workers available for health, authorization UI, and playback proxy
@@ -1298,9 +1301,9 @@ final class BridgeServer {
             if (kaiserMedia == null) {
                 mediaResponse = initialResponse;
             } else {
-                // The provider's local Kaiser route can reject an otherwise
-                // usable signed cloud URL. Keep the session on Android, but
-                // never forward local proxy credentials to the cloud host.
+                // The provider's local proxy can reject an otherwise usable
+                // signed cloud URL. Keep the session on Android, but never
+                // forward local proxy credentials to the cloud host.
                 initialResponse.response.close();
                 LinkedHashMap<String, String> remoteHeaders =
                         new LinkedHashMap<>(forwarded);
@@ -1453,7 +1456,10 @@ final class BridgeServer {
                 || !("localhost".equalsIgnoreCase(host)
                 || "127.0.0.1".equals(host)
                 || "::1".equals(host))
-                || !("/kaiser".equals(path) || path.startsWith("/kaiser/"))) {
+                || !("/kaiser".equals(path)
+                || path.startsWith("/kaiser/")
+                || (localURI.getPort() == 7989
+                && (path.isEmpty() || "/".equals(path))))) {
             return null;
         }
         String query = localURI.getRawQuery();
@@ -1491,8 +1497,17 @@ final class BridgeServer {
             BridgeProviderOwnerRegistry.Binding owner,
             URI localURI
     ) {
-        if (owner == null || !(WEX_JAR_MD5.equals(owner.jarKey)
-                || LEGACY_WEX_JAR_MD5.equals(owner.jarKey))) {
+        if (owner == null) {
+            return null;
+        }
+        boolean knownWex = WEX_JAR_MD5.equals(owner.jarKey)
+                || LEGACY_WEX_JAR_MD5.equals(owner.jarKey);
+        boolean knownFatcat = FATCAT_JAR_MD5.equals(owner.jarKey)
+                && localURI.getPort() == 7989
+                && (localURI.getPath() == null
+                || localURI.getPath().isEmpty()
+                || "/".equals(localURI.getPath()));
+        if (!knownWex && !knownFatcat) {
             return null;
         }
         URI media = kaiserNestedMediaURI(localURI);

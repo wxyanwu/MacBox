@@ -1103,6 +1103,29 @@ public struct AndroidRuntimeInstaller: Sendable {
         )
     }
 
+    /// Retry cleanup after activation when the first best-effort removal left
+    /// expanded files behind. Never touch an incomplete or inactive generation.
+    public func cleanupCompletedStaging() throws {
+        guard let data = try? Data(contentsOf: layout.installationTransaction),
+              let transaction = try? JSONDecoder().decode(
+                RuntimeInstallationTransaction.self, from: data
+              ),
+              transaction.schemaVersion == RuntimeInstallationTransaction.supportedSchemaVersion,
+              transaction.phase == .completed,
+              UUID(uuidString: transaction.transactionID) != nil,
+              transaction.generationID.isValid,
+              readCurrentPointer()?.generationID == transaction.generationID else {
+            return
+        }
+        let root = layout.staging.appendingPathComponent(
+            transaction.transactionID, isDirectory: true
+        )
+        guard FileManager.default.fileExists(atPath: root.path) else { return }
+        let boundary = try ManagedRuntimePathBoundary(root: layout.root)
+        _ = try boundary.validateMutationTarget(root)
+        try FileManager.default.removeItem(at: root)
+    }
+
     public func rollback(
         to generationID: RuntimeGenerationID
     ) async throws -> RuntimeInstallationResult {

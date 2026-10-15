@@ -716,10 +716,10 @@ enum AndroidRuntimeUserFacingErrorMapper {
             fallback = "Creating or repairing an AVD with the selected external SDK requires a working Java runtime. Existing compatible AVDs can still be launched without it."
         case .adbUnavailable:
             key = "android.error.adb-unavailable"
-            fallback = "ADB is unavailable, so OKVideoMac cannot connect to its dedicated Android Emulator."
+            fallback = "ADB is unavailable, so MacBox cannot connect to its dedicated Android Emulator."
         case .adbPrivateServerFailed:
             key = "android.error.adb-private-server-failed"
-            fallback = "OKVideoMac could not start its private ADB server. The system ADB server was not connected to or stopped."
+            fallback = "MacBox could not start its private ADB server. The system ADB server was not connected to or stopped."
         case .adbDeviceMissing, .adbSerialMissingTimeout:
             key = "android.error.adb-device-missing"
             fallback = "Android Emulator is still running, but ADB did not discover the expected device."
@@ -740,10 +740,10 @@ enum AndroidRuntimeUserFacingErrorMapper {
             fallback = "Android Emulator did not start correctly. Export diagnostics and try again."
         case .appRequestedTermination:
             key = "android.error.app-requested-termination"
-            fallback = "Android Emulator startup was cancelled or ended by OKVideoMac."
+            fallback = "Android Emulator startup was cancelled or ended by MacBox."
         case .emulatorOwnershipMismatch:
             key = "android.error.emulator-ownership-mismatch"
-            fallback = "OKVideoMac could not safely verify ownership of the dedicated Android Emulator and did not touch other devices."
+            fallback = "MacBox could not safely verify ownership of the dedicated Android Emulator and did not touch other devices."
         case .emulatorProcessMismatch:
             key = "android.error.emulator-process-mismatch"
             fallback = "The recorded Android Emulator process no longer belongs to this startup session."
@@ -764,7 +764,7 @@ enum AndroidRuntimeUserFacingErrorMapper {
             fallback = "Android Emulator did not establish a usable network connection. Check your network and try again."
         case .bridgeAPKMissing, .bridgeInstallFailed:
             key = "android.error.bridge-install-failed"
-            fallback = "Android Bridge could not be installed. Reinstall OKVideoMac or export diagnostics."
+            fallback = "Android Bridge could not be installed. Reinstall MacBox or export diagnostics."
         case .bridgeLaunchFailed:
             key = "android.error.bridge-launch-failed"
             fallback = "Android Bridge did not start. Use Repair in Settings and try again."
@@ -779,7 +779,7 @@ enum AndroidRuntimeUserFacingErrorMapper {
             fallback = "The detected Android Bridge does not belong to this startup session. The connection was refused."
         case .bridgeVersionMismatch:
             key = "android.error.bridge-version-mismatch"
-            fallback = "Android Bridge does not match this version of OKVideoMac. Use Repair to install the current Bridge."
+            fallback = "Android Bridge does not match this version of MacBox. Use Repair to install the current Bridge."
         case .bridgeHealthTimedOut:
             key = "android.error.bridge-health-timeout"
             fallback = "Android Bridge did not connect within the allowed time. This startup attempt has failed; try again or use Repair."
@@ -5151,6 +5151,7 @@ final class AppState: ObservableObject {
     @Published private(set) var androidMaintenanceMessage: String?
     @Published private(set) var managedRuntimeInstallationState:
         ManagedRuntimeInstallationState = .detecting
+    @Published private(set) var managedRuntimeInstallActionError: String?
     @Published private(set) var androidRuntimeModeSnapshot:
         AndroidRuntimeModeSnapshot = .initial
     @Published var isAndroidRuntimeInstallSheetPresented = false
@@ -13938,7 +13939,7 @@ final class AppState: ObservableObject {
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
             let url = directory.appendingPathComponent(
-                "BeforeImport-\(formatter.string(from: Date())).okvideobackup"
+                "BeforeImport-\(formatter.string(from: Date())).macboxbackup"
             )
             try writePortableBackupData(data, to: url)
             try pruneSafetyBackups(in: directory, keeping: 5)
@@ -13963,7 +13964,7 @@ final class AppState: ObservableObject {
             options: [.skipsHiddenFiles]
         ).filter {
             $0.lastPathComponent.hasPrefix("BeforeImport-")
-                && $0.pathExtension == "okvideobackup"
+                && $0.pathExtension == "macboxbackup"
         }.sorted {
             let left = (try? $0.resourceValues(
                 forKeys: [.contentModificationDateKey]
@@ -15217,6 +15218,7 @@ final class AppState: ObservableObject {
 
     func showManagedRuntimeInstaller() async {
         guard let environment, !isAndroidRuntimeBusy else { return }
+        managedRuntimeInstallActionError = nil
         do {
             try await environment.androidRuntimeManager.presentInstallOffer()
             isAndroidRuntimeInstallSheetPresented = true
@@ -15226,7 +15228,15 @@ final class AppState: ObservableObject {
     }
 
     func installManagedRuntime(acceptingLicenses: Bool) async {
-        guard let environment, !isAndroidRuntimeBusy else { return }
+        managedRuntimeInstallActionError = nil
+        let stateBeforeAttempt = managedRuntimeInstallationState
+        guard let environment else {
+            managedRuntimeInstallActionError = L10n.string(
+                "android.runtime.environment-uninitialized",
+                fallback: "The application environment has not finished initializing."
+            )
+            return
+        }
         do {
             try await environment.androidRuntimeManager.installDefault(
                 acceptingLicenses: acceptingLicenses
@@ -15237,7 +15247,12 @@ final class AppState: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            // The manager publishes a path-free product error in the sheet.
+            // Preflight failures can occur before the manager publishes a
+            // failed state. Keep the reason visible in the installer sheet.
+            if managedRuntimeInstallationState == stateBeforeAttempt {
+                managedRuntimeInstallActionError = RuntimeUserFacingMessageMapper
+                    .message(for: error)
+            }
         }
     }
 
@@ -15265,6 +15280,7 @@ final class AppState: ObservableObject {
 
     func dismissManagedRuntimeInstaller() {
         guard !managedRuntimeInstallationState.isBusy else { return }
+        managedRuntimeInstallActionError = nil
         isAndroidRuntimeInstallSheetPresented = false
         if case .available = managedRuntimeInstallationState {
             Task { [weak self] in
@@ -15427,7 +15443,7 @@ final class AppState: ObservableObject {
         alert.informativeText =
             L10n.string(
                 "android.runtime.rebuild.message",
-                fallback: "The current OKVideoMac Android Runtime will be moved to a recoverable backup, then rebuilt using an existing system image from the selected Android SDK.\n\nThe runtime's internal state will be reset, and some cloud drives may require you to sign in or authorize again. OKVideoMac settings, favorites, and history will not be affected."
+                fallback: "The current MacBox Android Runtime will be moved to a recoverable backup, then rebuilt using an existing system image from the selected Android SDK.\n\nThe runtime's internal state will be reset, and some cloud drives may require you to sign in or authorize again. MacBox settings, favorites, and history will not be affected."
             )
         alert.addButton(withTitle: L10n.string("android.runtime.rebuild.action", fallback: "Back Up and Rebuild"))
         alert.addButton(withTitle: L10n.string("common.cancel", fallback: "Cancel"))
@@ -15435,7 +15451,7 @@ final class AppState: ObservableObject {
 
         isAndroidRuntimeBusy = true
         androidRuntimeStatus = .starting(
-            L10n.string("android.runtime.rebuild.progress", fallback: "Backing Up and Rebuilding the OKVideoMac Android Runtime"),
+            L10n.string("android.runtime.rebuild.progress", fallback: "Backing Up and Rebuilding the MacBox Android Runtime"),
             progress: 0
         )
         let progressTask = monitorAndroidRuntimeProgress(
@@ -17766,9 +17782,9 @@ final class AppState: ObservableObject {
         let normalizedVersion = version?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let normalizedVersion, !normalizedVersion.isEmpty {
-            return "OKVideoMac/\(normalizedVersion)"
+            return "MacBox/\(normalizedVersion)"
         }
-        return "OKVideoMac"
+        return "MacBox"
     }
 
     private func configuredAggregateSearchHTTPClient(
@@ -19146,8 +19162,8 @@ extension AppState {
             guard !plan.items.isEmpty else { throw RuntimeMaintenanceError.nothingToRemove }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = L10n.string("settings.android.uninstall.title", fallback: "Uninstall OKVideoMac-managed Android components?")
-            alert.informativeText = L10n.string("settings.android.uninstall.message", fallback: "Approximately %@ will be removed. The OKVideoMac Android session will be stopped first. Android sign-in data, user-data backups, private keys, and your external SDK selection will be kept. External SDK files will not be deleted.", ByteCountFormatter.string(fromByteCount: plan.estimatedReclaimBytes, countStyle: .file))
+            alert.messageText = L10n.string("settings.android.uninstall.title", fallback: "Uninstall MacBox-managed Android components?")
+            alert.informativeText = L10n.string("settings.android.uninstall.message", fallback: "Approximately %@ will be removed. The MacBox Android session will be stopped first. Android sign-in data, user-data backups, private keys, and your external SDK selection will be kept. External SDK files will not be deleted.", ByteCountFormatter.string(fromByteCount: plan.estimatedReclaimBytes, countStyle: .file))
             alert.addButton(withTitle: L10n.string("settings.android.uninstall.confirm", fallback: "Uninstall Components"))
             alert.addButton(withTitle: L10n.string("common.cancel", fallback: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -19216,7 +19232,7 @@ extension AppState {
         case .busy:
             return L10n.string("settings.android.uninstall.busy", fallback: "Another Android operation is in progress. Wait for it to finish before trying again.")
         case .sessionNotStopped:
-            return L10n.string("settings.android.uninstall.stop-failed", fallback: "The OKVideoMac Android session could not be confirmed stopped. No components were removed.")
+            return L10n.string("settings.android.uninstall.stop-failed", fallback: "The MacBox Android session could not be confirmed stopped. No components were removed.")
         case .nothingToRemove:
             return L10n.string("settings.android.uninstall.empty", fallback: "No recognized managed components or installation cache need removal.")
         default:

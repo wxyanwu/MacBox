@@ -416,7 +416,7 @@ final class ManagedRuntimeProductTests: XCTestCase {
     }
 
     func testManagedDiagnosticsArePathFreeAndContainNoSecrets() async throws {
-        let support = URL(fileURLWithPath: "/Users/private-user/Library/Application Support/OKVideoMac")
+        let support = URL(fileURLWithPath: "/Users/private-user/Library/Application Support/MacBox")
         let manager = AndroidManagedRuntimeManager(
             applicationSupportDirectory: support,
             catalog: ProductFixture().catalog(),

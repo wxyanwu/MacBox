@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.3] - 2026-10-09
+
+- Adopt the independent `com.MacBox.MacBox` macOS identity and `MacBox` data directories.
+- Start with fresh subscriptions, preferences and Android login data; previous OKVideoMac state is not imported.
+- Give the Android Bridge and managed AVD new MacBox identities.
+
 ## [1.1.2] - 2026-09-30
 
 - Treat an empty Android/DEX result as a valid outcome in aggregate search instead of rebuilding the Spider and loading its home page for every site.

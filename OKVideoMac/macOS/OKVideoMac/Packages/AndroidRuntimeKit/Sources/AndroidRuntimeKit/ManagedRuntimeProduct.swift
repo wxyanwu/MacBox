@@ -422,6 +422,7 @@ public actor AndroidManagedRuntimeManager {
             publish(.damaged(Self.failure(from: error), try? defaultOffer()))
             return state
         }
+        try? makeInstaller().cleanupCompletedStaging()
         switch state {
         case .available, .failed, .cancelled:
             return state
@@ -460,7 +461,7 @@ public actor AndroidManagedRuntimeManager {
             publish(.incompatible(ManagedRuntimeInstallFailure(
                 code: .compatibility,
                 title: "Android 兼容组件与当前版本不兼容",
-                message: "可以安装与当前 OKVideoMac 匹配的兼容组件，现有用户数据不会被删除。",
+                message: "可以安装与当前 MacBox 匹配的兼容组件，现有用户数据不会被删除。",
                 diagnosticCode: "managed-runtime-incompatible",
                 canRetry: true
             )))
@@ -568,6 +569,7 @@ public actor AndroidManagedRuntimeManager {
             let ready = try await flight.task.value
             guard installationFlight?.id == flight.id else { return }
             installationFlight = nil
+            try? makeInstaller().cleanupCompletedStaging()
             // Resolve again on the actor before publishing readiness. This is
             // the product boundary that every joined caller waits through.
             _ = try ManagedRuntimeSelection.resolve(
@@ -885,7 +887,7 @@ public actor AndroidManagedRuntimeManager {
                   Self.version(currentAppVersion, isAtMost: $0)
               }) ?? true else {
             throw ManagedRuntimeProductError.profileUnavailable(
-                "not compatible with OKVideoMac \(currentAppVersion)"
+                "not compatible with MacBox \(currentAppVersion)"
             )
         }
         var seen = Set<String>()
@@ -922,7 +924,7 @@ public actor AndroidManagedRuntimeManager {
             publish(.incompatible(ManagedRuntimeInstallFailure(
                 code: .compatibility,
                 title: "Android 兼容组件与当前版本不兼容",
-                message: "可以安装与当前 OKVideoMac 匹配的兼容组件，现有用户数据不会被删除。",
+                message: "可以安装与当前 MacBox 匹配的兼容组件，现有用户数据不会被删除。",
                 diagnosticCode: "managed-runtime-incompatible",
                 canRetry: true
             )))

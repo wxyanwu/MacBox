@@ -1050,9 +1050,9 @@ enum AppWindowLayoutPolicy {
         case .mainWindow:
             return AppWindowLayoutDescriptor(
                 identifier: NSUserInterfaceItemIdentifier(
-                    "OKVideoMac.MainWindow"
+                    "MacBox.MainWindow"
                 ),
-                frameAutosaveName: "OKVideoMac.MainWindow.v1",
+                frameAutosaveName: "MacBox.MainWindow.v1",
                 preferredContentSize: NSSize(width: 1_240, height: 780),
                 minimumContentSize: NSSize(width: 900, height: 600),
                 preservesSixteenByNine: false
@@ -1060,9 +1060,9 @@ enum AppWindowLayoutPolicy {
         case .playerWindow:
             return AppWindowLayoutDescriptor(
                 identifier: NSUserInterfaceItemIdentifier(
-                    "OKVideoMac.PlayerWindow"
+                    "MacBox.PlayerWindow"
                 ),
-                frameAutosaveName: "OKVideoMac.PlayerWindow.v2",
+                frameAutosaveName: "MacBox.PlayerWindow.v2",
                 preferredContentSize: NSSize(width: 1_152, height: 648),
                 minimumContentSize: NSSize(width: 800, height: 450),
                 preservesSixteenByNine: true

@@ -8,7 +8,7 @@ enum AndroidRuntimeMode: String, Codable, CaseIterable, Sendable {
 
     var userFacingName: String {
         switch self {
-        case .managed: return L10n.string("android.mode.managed", fallback: "Managed by OKVideoMac")
+        case .managed: return L10n.string("android.mode.managed", fallback: "Managed by MacBox")
         case .external: return L10n.string("android.mode.external", fallback: "Existing Android SDK")
         }
     }
@@ -77,7 +77,7 @@ enum AndroidRuntimeModeStoreError: LocalizedError, Equatable {
 /// UserDefaults key remains migration input and downgrade compatibility only;
 /// runtime routing never depends on two independently-written preferences.
 struct AndroidRuntimeModeStore {
-    static let legacySDKRootDefaultsKey = "OKVideoMac.AndroidSDKRoot"
+    static let legacySDKRootDefaultsKey = "MacBox.AndroidSDKRoot"
 
     let recordURL: URL
     let defaults: UserDefaults
@@ -114,7 +114,7 @@ struct AndroidRuntimeModeStore {
             mode = .managed
             source = .usableManagedRuntimeMigration
         } else if legacyRoot != nil {
-            // Presence of the explicit historical OKVideoMac preference is
+            // Presence of the explicit historical MacBox preference is
             // enough to preserve the old product choice. Validation is kept
             // separate so a moved SDK remains visible and repairable.
             mode = .external
@@ -611,7 +611,7 @@ struct ExternalAndroidRuntimeValidator {
         if avdExists && !configExists {
             issues.append(.init(
                 code: .incompleteAVD,
-                detail: L10n.string("android.external.issue.avd-incomplete", fallback: "The OKVideoMac Android environment folder is incomplete. Existing data was not overwritten.")
+                detail: L10n.string("android.external.issue.avd-incomplete", fallback: "The MacBox Android environment folder is incomplete. Existing data was not overwritten.")
             ))
         } else if configExists {
             guard let contents = try? String(
@@ -621,7 +621,7 @@ struct ExternalAndroidRuntimeValidator {
                 .systemImageDirectory(in: contents) else {
                 issues.append(.init(
                     code: .invalidAVDConfiguration,
-                    detail: L10n.string("android.external.issue.avd-config-unreadable", fallback: "The system image configuration for the OKVideoMac Android environment could not be read.")
+                    detail: L10n.string("android.external.issue.avd-config-unreadable", fallback: "The system image configuration for the MacBox Android environment could not be read.")
                 ))
                 return result(
                     sdkRoot: sdkRoot,
@@ -1019,7 +1019,7 @@ enum AndroidRuntimeModeCoordinatorError: LocalizedError, Equatable {
         case .runtimeSelectionChanged:
             return L10n.string("android.coordinator.selection-changed", fallback: "The Android runtime selection changed. Try again.")
         case .managedRuntimeUnavailable:
-            return L10n.string("android.coordinator.managed-unavailable", fallback: "The OKVideoMac-managed Android environment is unavailable.")
+            return L10n.string("android.coordinator.managed-unavailable", fallback: "The MacBox-managed Android environment is unavailable.")
         }
     }
 }
@@ -1321,7 +1321,7 @@ actor AndroidRuntimeModeCoordinator {
             systemImagePackageID: validation?.systemImage?.packageID,
             systemImageAPILevel: validation?.systemImage?.apiLevel,
             systemImageABI: validation?.systemImage?.architecture,
-            avdPath: "<app-support>/AndroidRuntime/avd/OKVideoMac_Runtime.avd",
+            avdPath: "<app-support>/AndroidRuntime/avd/MacBox_Runtime.avd",
             avdFingerprintStatus:
                 validation?.avdFingerprintStatus.diagnosticName
         )

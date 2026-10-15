@@ -202,8 +202,8 @@ enum PlayerWindowPreferencePolicy {
 
 @MainActor
 final class PlayerWindowPreferenceStore: ObservableObject {
-    static let storageKey = "OKVideoMac.PlayerWindowPreference.v1"
-    static let legacyFrameAutosaveName = "OKVideoMac.PlayerWindow.v2"
+    static let storageKey = "MacBox.PlayerWindowPreference.v1"
+    static let legacyFrameAutosaveName = "MacBox.PlayerWindow.v2"
 
     @Published private(set) var preference: PlayerWindowPreference
     private(set) var hasPersistedPreference: Bool
@@ -213,7 +213,7 @@ final class PlayerWindowPreferenceStore: ObservableObject {
 
     init(
         defaults: UserDefaults = .standard,
-        storageKey: String = "OKVideoMac.PlayerWindowPreference.v1"
+        storageKey: String = "MacBox.PlayerWindowPreference.v1"
     ) {
         self.defaults = defaults
         self.storageKey = storageKey

@@ -69,7 +69,7 @@ fi
 }
 
 "$ADB" -s "$DEVICE" install -r "$APK"
-"$ADB" -s "$DEVICE" shell am start -n com.okvideomac.dexbridge/.BridgeActivity
+"$ADB" -s "$DEVICE" shell am start -n com.macbox.dexbridge/.BridgeActivity
 "$ADB" -s "$DEVICE" forward --remove tcp:19978 >/dev/null 2>&1 || true
 "$ADB" -s "$DEVICE" forward tcp:19978 tcp:9978
 "$ADB" -s "$DEVICE" forward --remove tcp:18096 >/dev/null 2>&1 || true

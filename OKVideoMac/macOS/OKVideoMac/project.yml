@@ -19,8 +19,8 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "12.0"
     SWIFT_VERSION: "5.7"
     CLANG_ENABLE_MODULES: true
-    MARKETING_VERSION: 1.1.2
-    CURRENT_PROJECT_VERSION: 105
+    MARKETING_VERSION: 1.1.3
+    CURRENT_PROJECT_VERSION: 106
 
 targets:
   OKVideoMacRelauncher:
@@ -32,7 +32,7 @@ targets:
       - path: App/RelaunchParentExitMonitor.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.okvideomac.OKVideoMac.Relauncher
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBox.Relauncher
         PRODUCT_NAME: OKVideoMacRelauncher
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: true
@@ -76,7 +76,7 @@ targets:
             LSItemContentTypes:
               - public.json
         UTImportedTypeDeclarations:
-          - UTTypeIdentifier: com.okvideomac.configuration
+          - UTTypeIdentifier: com.MacBox.configuration
             UTTypeDescription: FongMi Configuration
             UTTypeConformsTo:
               - public.json
@@ -84,15 +84,15 @@ targets:
               public.filename-extension:
                 - json
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.okvideomac.backup
-            UTTypeDescription: OKVideoMac Portable Backup
+          - UTTypeIdentifier: com.MacBox.backup
+            UTTypeDescription: MacBox Portable Backup
             UTTypeConformsTo:
               - public.json
             UTTypeTagSpecification:
               public.filename-extension:
-                - okvideobackup
+                - macboxbackup
               public.mime-type:
-                - application/vnd.okvideomac.backup+json
+                - application/vnd.macbox.backup+json
     postBuildScripts:
       - name: Embed app relaunch helper
         script: |
@@ -206,7 +206,7 @@ targets:
         product: AndroidRuntimeKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.okvideomac.OKVideoMac
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBox
         PRODUCT_NAME: OKVideoMac
         GENERATE_INFOPLIST_FILE: false
         CODE_SIGN_STYLE: Automatic
@@ -228,7 +228,7 @@ targets:
       - target: OKVideoMac
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.okvideomac.OKVideoMacTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBoxTests
         GENERATE_INFOPLIST_FILE: true
 
 schemes:

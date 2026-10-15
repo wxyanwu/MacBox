@@ -134,7 +134,7 @@ final class AndroidRuntimeKitTests: XCTestCase {
         )
         XCTAssertEqual(
             layout.avdDirectory.path,
-            "/tmp/OKVideoMac/AndroidRuntime/avd/OKVideoMac_Runtime.avd"
+            "/tmp/OKVideoMac/AndroidRuntime/avd/MacBox_Runtime.avd"
         )
         XCTAssertFalse(layout.avdDirectory.path.hasPrefix(generation.root.path))
     }
@@ -385,7 +385,7 @@ final class AndroidRuntimeKitTests: XCTestCase {
         let fixture = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: fixture) }
         let production = fixture.appendingPathComponent(
-            "Application Support/OKVideoMac/AndroidRuntime",
+            "Application Support/MacBox/AndroidRuntime",
             isDirectory: true
         )
         XCTAssertThrowsError(try RuntimeCandidateWorkspaceBoundary(
@@ -795,6 +795,49 @@ final class AndroidRuntimeKitTests: XCTestCase {
             AndroidRuntimeDetector(layout: layout).detect(catalog: catalog).status,
             .ready
         )
+    }
+
+    func testCompletedInstallRetriesOnlyItsOwnStagingCleanup() throws {
+        let fixture = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let layout = AndroidRuntimeLayout(runtimeRoot: fixture)
+        let generation = downloadableGenerationDescriptor(id: "r35")
+        let catalog = RuntimeCatalog(
+            schemaVersion: 1,
+            catalogVersion: "fixture-cleanup",
+            candidateMatrix: [],
+            generations: [generation]
+        )
+        let installer = AndroidRuntimeInstaller(layout: layout, catalog: catalog)
+        let transactionID = UUID().uuidString.lowercased()
+        let staged = layout.staging.appendingPathComponent(transactionID)
+        try FileManager.default.createDirectory(
+            at: staged, withIntermediateDirectories: true
+        )
+        try Data("expanded".utf8).write(to: staged.appendingPathComponent("payload"))
+        let now = Date()
+        let completed = RuntimeInstallationTransaction(
+            transactionID: transactionID,
+            generationID: generation.generationID,
+            previousGenerationID: nil,
+            phase: .completed,
+            startedAt: now,
+            updatedAt: now
+        )
+        try JSONEncoder().encode(completed).write(
+            to: layout.installationTransaction, options: .atomic
+        )
+        try installer.cleanupCompletedStaging()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path))
+
+        let pointer = CurrentRuntimePointer(
+            generationID: generation.generationID, activatedAt: now
+        )
+        try JSONEncoder().encode(pointer).write(
+            to: layout.currentRuntimePointer, options: .atomic
+        )
+        try installer.cleanupCompletedStaging()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
     }
 
     private func generationDescriptor(

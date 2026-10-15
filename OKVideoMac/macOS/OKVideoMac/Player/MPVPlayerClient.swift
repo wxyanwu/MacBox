@@ -13,7 +13,7 @@ final class PlaybackDisplaySleepAssertion {
             let result = IOPMAssertionCreateWithName(
                 kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
                 IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                "OKVideoMac video playback" as CFString,
+                "MacBox video playback" as CFString,
                 &created
             )
             if result == kIOReturnSuccess { assertionID = created }
@@ -793,7 +793,7 @@ final class MPVPlayerClient: PlayerClient {
     let compatibilityPolicy: PlaybackCompatibilityPolicy
     private let library: MPVLibrary
     private let queue = DispatchQueue(
-        label: "com.okvideomac.player.libmpv",
+        label: "com.macbox.player.libmpv",
         qos: .userInitiated
     )
     private let queueKey = DispatchSpecificKey<UInt8>()
@@ -902,7 +902,7 @@ final class MPVPlayerClient: PlayerClient {
                 // decoders to allocate caller-compatible frame surfaces.
                 try setOption("vd-lavc-dr", value: "yes", client: created)
             }
-            try setOption("audio-client-name", value: "OKVideoMac", client: created)
+            try setOption("audio-client-name", value: "MacBox", client: created)
             // Prefer full Chinese subtitles over the short English "forced"
             // track that many remuxes mark as the container default.
             try setOption("slang", value: "zh-Hans,zh-CN,cmn-Hans,zh,chi,zho", client: created)
@@ -1862,7 +1862,7 @@ final class MPVPlayerClient: PlayerClient {
                 )
             }
         }
-        let userAgent = headers["User-Agent"] ?? "OKVideoMac/0.3.18"
+        let userAgent = headers["User-Agent"] ?? "MacBox/0.3.18"
         try setPropertyString(
             "user-agent",
             value: userAgent,

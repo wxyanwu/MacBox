@@ -5,7 +5,7 @@ import SwiftUI
 
 extension Notification.Name {
     static let mpvPlayerWillShutdown = Notification.Name(
-        "com.okvideomac.player.will-shutdown"
+        "com.macbox.player.will-shutdown"
     )
 }
 

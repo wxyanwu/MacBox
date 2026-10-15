@@ -12,11 +12,11 @@ def bridgeReleaseKeyPassword = System.getenv(
 )
 
 android {
-    namespace = "com.okvideomac.dexbridge"
+    namespace = "com.macbox.dexbridge"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.okvideomac.dexbridge"
+        applicationId = "com.macbox.dexbridge"
         minSdk = 24
         // Guard packages used by TVBox/FongMi discover the current Activity
         // through ActivityThread.mActivities. Android blocks that legacy

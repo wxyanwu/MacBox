@@ -57,6 +57,12 @@ struct AndroidRuntimeInstallView: View {
                     licenseAcceptance(offer)
                 }
 
+                if let message = state.managedRuntimeInstallActionError {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let progress = state.managedRuntimeInstallationState.progress {
                     VStack(alignment: .leading, spacing: 8) {
                         ProgressView(value: progress, total: 1)
@@ -178,7 +184,7 @@ struct AndroidRuntimeInstallView: View {
         case .notInstalled, .available:
             return copy(
                 "detail.isolated",
-                "OKVideoMac installs the required environment in its own private directory. It does not change Android Studio, Homebrew, or your other emulators."
+                "MacBox installs the required environment in its own private directory. It does not change Android Studio, Homebrew, or your other emulators."
             )
         case .ready:
             return copy(
@@ -283,7 +289,7 @@ struct AndroidRuntimeInstallView: View {
             Divider()
             factRow(
                 title: copy("facts.location", "Install Location"),
-                value: copy("facts.private-directory", "OKVideoMac Private Directory")
+                value: copy("facts.private-directory", "MacBox Private Directory")
             )
         }
         .background(Color.secondary.opacity(0.07))
@@ -396,7 +402,7 @@ struct AndroidRuntimeInstallView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
-        panel.nameFieldStringValue = "OKVideoMac-Diagnostics.json"
+        panel.nameFieldStringValue = "MacBox-Diagnostics.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { @MainActor in
             do {

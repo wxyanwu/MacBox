@@ -59,7 +59,7 @@ public struct AndroidRuntimeLayout: Equatable, Sendable {
 
     public var avdDirectory: URL {
         avdHome.appendingPathComponent(
-            "OKVideoMac_Runtime.avd",
+            "MacBox_Runtime.avd",
             isDirectory: true
         )
     }

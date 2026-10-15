@@ -536,7 +536,7 @@ struct SettingsView: View {
                     icon: "square.and.arrow.up.fill",
                     color: .teal,
                     title: SettingsL10n.string("settings.backup.export.title", "Export Current Configuration and History"),
-                    subtitle: SettingsL10n.string("settings.backup.export.subtitle", "Create a version-validated .okvideobackup file")
+                    subtitle: SettingsL10n.string("settings.backup.export.subtitle", "Create a version-validated .macboxbackup file")
                 ) {
                     Button(SettingsL10n.string("settings.common.export", "Export…")) {
                         exportPortableBackup()
@@ -604,7 +604,7 @@ struct SettingsView: View {
                     icon: "app.badge",
                     color: .green,
                     title: SettingsL10n.string("settings.advanced.version.title", "Version"),
-                    subtitle: "OKVideoMac",
+                    subtitle: "MacBox",
                     value: state.versionDescription
                 )
                 SettingsDivider()
@@ -659,7 +659,7 @@ struct SettingsView: View {
                 SettingsControlRow(
                     icon: managedRuntimeIcon,
                     color: managedRuntimeColor,
-                    title: SettingsL10n.string("settings.android.mode.managed.title", "Managed by OKVideoMac (Recommended)"),
+                    title: SettingsL10n.string("settings.android.mode.managed.title", "Managed by MacBox (Recommended)"),
                     subtitle: managedRuntimeDetail
                 ) {
                     HStack(spacing: 8) {
@@ -712,7 +712,7 @@ struct SettingsView: View {
                                     Task { await state.recoverAndroidMaintenanceIfNeeded() }
                                 }
                             } else {
-                                Button(SettingsL10n.string("settings.android.action.uninstall-runtime", "Uninstall OKVideoMac-managed Components…"), role: .destructive) {
+                                Button(SettingsL10n.string("settings.android.action.uninstall-runtime", "Uninstall MacBox-managed Components…"), role: .destructive) {
                                     Task { await state.uninstallManagedAndroidRuntime() }
                                 }
                                 .disabled(storage.componentBytes + storage.cacheBytes + storage.backupBytes == 0)
@@ -885,7 +885,7 @@ struct SettingsView: View {
     private var runtimeModeDetail: String {
         switch state.androidRuntimeModeSnapshot.mode {
         case .managed:
-            return SettingsL10n.string("settings.android.mode.managed.detail", "Android content uses only verified components managed by OKVideoMac")
+            return SettingsL10n.string("settings.android.mode.managed.detail", "Android content uses only verified components managed by MacBox")
         case .external:
             return SettingsL10n.string("settings.android.mode.external.detail", "Android content uses only the SDK selected below and never triggers Managed Runtime installation")
         }
@@ -945,9 +945,9 @@ struct SettingsView: View {
     private var runtimeIsolationDetail: String {
         switch state.androidRuntimeModeSnapshot.mode {
         case .managed:
-            return SettingsL10n.string("settings.android.isolation.managed", "Required files are downloaded on demand to an OKVideoMac private directory. External Android tools are never read or reused.")
+            return SettingsL10n.string("settings.android.isolation.managed", "Required files are downloaded on demand to an MacBox private directory. External Android tools are never read or reused.")
         case .external:
-            return SettingsL10n.string("settings.android.isolation.external", "ADB and Emulator always come from the selected SDK, while OKVideoMac continues to use its private ADB server, keys, and dedicated AVD.")
+            return SettingsL10n.string("settings.android.isolation.external", "ADB and Emulator always come from the selected SDK, while MacBox continues to use its private ADB server, keys, and dedicated AVD.")
         }
     }
 
@@ -966,7 +966,7 @@ struct SettingsView: View {
     private var managedRuntimeDetail: String {
         switch state.managedRuntimeInstallationState {
         case .ready:
-            return SettingsL10n.string("settings.android.managed.ready-detail", "Managed independently by OKVideoMac and started only when Dex content needs it")
+            return SettingsL10n.string("settings.android.managed.ready-detail", "Managed independently by MacBox and started only when Dex content needs it")
         case .updateAvailable:
             return SettingsL10n.string("settings.android.managed.update-detail", "A new runtime can be installed. The current runtime remains active until the new version is validated.")
         case .failed(let failure, _), .damaged(let failure, _),
@@ -1061,7 +1061,7 @@ struct SettingsView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
-        panel.nameFieldStringValue = "OKVideoMac-Diagnostics.json"
+        panel.nameFieldStringValue = "MacBox-Diagnostics.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { @MainActor in
             do {
@@ -1164,7 +1164,7 @@ struct SettingsView: View {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return "OKVideoMac-\(safeName.isEmpty ? "Backup" : safeName)-\(formatter.string(from: Date())).okvideobackup"
+        return "MacBox-\(safeName.isEmpty ? "Backup" : safeName)-\(formatter.string(from: Date())).macboxbackup"
     }
 }
 

@@ -88,7 +88,7 @@ public final class XtreamClient: @unchecked Sendable {
         let normalizedUserAgent = userAgent.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        self.userAgent = normalizedUserAgent.isEmpty ? "OKVideoMac" : normalizedUserAgent
+        self.userAgent = normalizedUserAgent.isEmpty ? "MacBox" : normalizedUserAgent
         requestLimiter = XtreamRequestLimiter(
             maximumConcurrentRequests: maximumConcurrentRequests
         )

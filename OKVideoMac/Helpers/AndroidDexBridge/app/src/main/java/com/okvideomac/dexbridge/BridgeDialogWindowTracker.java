@@ -1,4 +1,4 @@
-package com.okvideomac.dexbridge;
+package com.macbox.dexbridge;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;

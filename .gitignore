@@ -1,4 +1,5 @@
 .DS_Store
+/Artifacts/
 .swiftpm/
 .build/
 DerivedData/

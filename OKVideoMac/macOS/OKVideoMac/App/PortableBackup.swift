@@ -6,13 +6,13 @@ import UniformTypeIdentifiers
 
 extension UTType {
     static let okVideoBackup = UTType(
-        exportedAs: "com.okvideomac.backup",
+        exportedAs: "com.MacBox.backup",
         conformingTo: .json
     )
 }
 
 struct PortableBackupManifest: Codable, Equatable, Sendable {
-    static let formatIdentifier = "com.okvideomac.portable-backup"
+    static let formatIdentifier = "com.MacBox.portable-backup"
     static let currentSchemaVersion = 1
 
     var format: String
@@ -109,7 +109,7 @@ enum PortableBackupError: LocalizedError, Equatable {
         case .fileTooLarge:
             return L10n.string("backup.error.too-large", fallback: "The backup file exceeds the allowed size.")
         case .invalidDocument:
-            return L10n.string("backup.error.invalid-document", fallback: "This is not a valid OKVideoMac backup file.")
+            return L10n.string("backup.error.invalid-document", fallback: "This is not a valid MacBox backup file.")
         case .unsupportedFormat:
             return L10n.string("backup.error.unsupported-format", fallback: "The backup file format is unsupported.")
         case .unsupportedSchema(let version):

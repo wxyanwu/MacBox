@@ -63,7 +63,7 @@ enum AppLanguageResolver {
 }
 
 struct AppLanguagePreferenceStore {
-    static let key = "OKVideoMac.UILanguageMode.v1"
+    static let key = "MacBox.UILanguageMode.v1"
 
     private let defaults: UserDefaults
 

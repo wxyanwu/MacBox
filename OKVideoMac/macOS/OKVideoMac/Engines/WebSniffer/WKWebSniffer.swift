@@ -95,7 +95,7 @@ final class WKWebSniffer: NSObject, WebSnifferClient {
             backing: .buffered,
             defer: false
         )
-        panel.title = L10n.string("web-sniffer.debug.title", fallback: "OKVideoMac Web Sniffing Debugger")
+        panel.title = L10n.string("web-sniffer.debug.title", fallback: "MacBox Web Sniffing Debugger")
         panel.contentView = webView
         panel.center()
         panel.makeKeyAndOrderFront(nil)

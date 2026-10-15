@@ -400,7 +400,7 @@ public enum RuntimeCandidatePlanner {
             let token = String(runToken.prefix(8))
             return RuntimeCandidateExecutionPlan(
                 candidate: candidate,
-                avdName: "OKVideoMac_Matrix_\(candidate.apiLevel)_\(token)",
+                avdName: "MacBox_Matrix_\(candidate.apiLevel)_\(token)",
                 consolePort: console,
                 privateADBServerPort: adb,
                 bridgeHostPort: bridge

@@ -39,9 +39,9 @@ ARCHIVES = CACHE / "archives"
 EXTRACTED = CACHE / "extracted"
 REPORTS = CACHE / "reports"
 LOGS = CACHE / "logs"
-DEFAULT_DB = Path.home() / "Library/Application Support/OKVideoMac/Database/OKVideoMac.sqlite3"
-DEFAULT_PREFS = Path.home() / "Library/Preferences/com.okvideomac.OKVideoMac.plist"
-DEFAULT_CONFIG_DIR = Path.home() / "Library/Application Support/OKVideoMac/Configurations"
+DEFAULT_DB = Path.home() / "Library/Application Support/MacBox/Database/MacBox.sqlite3"
+DEFAULT_PREFS = Path.home() / "Library/Preferences/com.MacBox.MacBox.plist"
+DEFAULT_CONFIG_DIR = Path.home() / "Library/Application Support/MacBox/Configurations"
 MAX_DOWNLOAD = 64 * 1024 * 1024
 SENSITIVE_QUERY = re.compile(
     r"token|auth|authorization|cookie|password|passwd|secret|sign|signature|key|code|ticket|session",
@@ -257,7 +257,7 @@ def preferences_inventory() -> dict[str, Any]:
     for key in sorted(values):
         encoded = repr(values[key]).encode("utf-8", errors="replace")
         keys.append({"key": str(key), "value_type": type(values[key]).__name__, "value_length": len(encoded), "value_sha256": sha256_bytes(encoded)})
-    return {"exists": True, "path": "~/Library/Preferences/com.okvideomac.OKVideoMac.plist", "keys": keys, "contains_source_configuration": False}
+    return {"exists": True, "path": "~/Library/Preferences/com.MacBox.MacBox.plist", "keys": keys, "contains_source_configuration": False}
 
 
 def extract(db_path: Path) -> dict[str, Any]:
@@ -398,7 +398,7 @@ def extract(db_path: Path) -> dict[str, Any]:
 
     result = {
         "schema_version": "1.0",
-        "database_path": "~/Library/Application Support/OKVideoMac/Database/OKVideoMac.sqlite3",
+        "database_path": "~/Library/Application Support/MacBox/Database/MacBox.sqlite3",
         "configuration_loading_evidence": [
             "OKVideoMac/macOS/OKVideoMac/App/AppState.swift:252-264",
             "OKVideoMac/macOS/OKVideoMac/App/AppState.swift:2469-2528",

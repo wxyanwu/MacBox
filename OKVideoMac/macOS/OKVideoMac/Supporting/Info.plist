@@ -56,18 +56,18 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>OKVideoMac Portable Backup</string>
+			<string>MacBox Portable Backup</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.okvideomac.backup</string>
+			<string>com.MacBox.backup</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>okvideobackup</string>
+					<string>macboxbackup</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>
-					<string>application/vnd.okvideomac.backup+json</string>
+				<string>application/vnd.macbox.backup+json</string>
 				</array>
 			</dict>
 		</dict>
@@ -82,7 +82,7 @@
 			<key>UTTypeDescription</key>
 			<string>FongMi Configuration</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.okvideomac.configuration</string>
+			<string>com.MacBox.configuration</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
