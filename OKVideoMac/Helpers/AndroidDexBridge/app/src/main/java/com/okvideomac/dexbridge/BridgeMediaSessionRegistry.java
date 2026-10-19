@@ -65,8 +65,8 @@ final class BridgeMediaSessionRegistry {
         if (result.optInt("parse", 0) != 0) return result;
         Map<String, String> headers = new LinkedHashMap<>();
         collectHeaders(requestHeaders, headers);
-        collectHeaders(result.optJSONObject("header"), headers);
-        collectHeaders(result.optJSONObject("headers"), headers);
+        collectHeaders(result.opt("header"), headers);
+        collectHeaders(result.opt("headers"), headers);
         Object url = result.opt("url");
         boolean protectedAny = false;
         JSONArray metadata = new JSONArray();
@@ -284,10 +284,24 @@ final class BridgeMediaSessionRegistry {
     }
 
     private static void collectHeaders(
-            JSONObject object,
+            Object raw,
             Map<String, String> output
     ) {
-        if (object == null) return;
+        JSONObject object;
+        if (raw instanceof JSONObject) {
+            object = (JSONObject) raw;
+        } else if (raw instanceof String) {
+            // CatVod providers may serialize this object a second time.
+            // Preserve its signed-download User-Agent and authorization just
+            // like object-valued headers, keeping them inside Android.
+            try {
+                object = new JSONObject((String) raw);
+            } catch (Exception ignored) {
+                return;
+            }
+        } else {
+            return;
+        }
         Iterator<String> keys = object.keys();
         while (keys.hasNext()) {
             String key = keys.next();

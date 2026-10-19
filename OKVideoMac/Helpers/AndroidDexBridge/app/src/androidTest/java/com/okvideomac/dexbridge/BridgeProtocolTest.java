@@ -2019,6 +2019,93 @@ public final class BridgeProtocolTest extends TestCase {
         }
     }
 
+    public void testJSONStringPlaybackHeadersReachLargeRangeRequest()
+            throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation()
+                .getTargetContext();
+        BridgeServer.start(context);
+        Thread.sleep(250L);
+        try (ServerSocket providerServer = new ServerSocket(
+                0, 1, InetAddress.getByName("127.0.0.1")
+        )) {
+            providerServer.setSoTimeout(5_000);
+            FutureTask<Map<String, String>> providerRequest =
+                    new FutureTask<>(() -> serveOnce(
+                            providerServer,
+                            "HTTP/1.1 206 Partial Content\r\n"
+                                    + "Content-Type: video/mp4\r\n"
+                                    + "Content-Range: bytes 5000000000-5000000001/5462928338\r\n"
+                                    + "Content-Length: 2\r\n"
+                                    + "Connection: close\r\n\r\nOK"
+                    ));
+            new Thread(providerRequest, "string-header-media-test").start();
+            JSONObject result = new JSONObject()
+                    .put("parse", 0)
+                    .put("url", "http://127.0.0.1:"
+                            + providerServer.getLocalPort() + "/movie.mp4")
+                    .put("header", new JSONObject()
+                            .put("User-Agent", "signed-media-agent")
+                            .put("Cookie", "provider-secret")
+                            .put("Range", "bytes=0-")
+                            .toString())
+                    .put("headers", new JSONObject()
+                            .put("user-agent", "authoritative-media-agent")
+                            .put("X-Invalid", "bad\r\nInjected: value")
+                            .toString());
+            JSONObject secured = (JSONObject)
+                    BridgeMediaSessionRegistry.securePlaybackResult(result);
+            assertFalse(secured.has("header"));
+            assertFalse(secured.has("headers"));
+            assertFalse(secured.toString().contains("provider-secret"));
+            HttpURLConnection connection = (HttpURLConnection) new URL(
+                    secured.getString("url")
+            ).openConnection();
+            connection.setConnectTimeout(2_000);
+            connection.setReadTimeout(5_000);
+            connection.setRequestProperty("User-Agent", "player-agent");
+            connection.setRequestProperty(
+                    "Range", "bytes=5000000000-5000000001"
+            );
+            try {
+                assertEquals(206, connection.getResponseCode());
+                try (InputStream input = connection.getInputStream()) {
+                    assertEquals('O', input.read());
+                    assertEquals('K', input.read());
+                    assertEquals(-1, input.read());
+                }
+            } finally {
+                connection.disconnect();
+            }
+            Map<String, String> received =
+                    providerRequest.get(5, TimeUnit.SECONDS);
+            assertEquals(
+                    "authoritative-media-agent", header(received, "user-agent")
+            );
+            assertEquals("provider-secret", header(received, "cookie"));
+            assertEquals(
+                    "bytes=5000000000-5000000001", header(received, "range")
+            );
+            assertNull(header(received, "x-invalid"));
+        }
+    }
+
+    public void testMalformedStringPlaybackHeadersAreIgnored()
+            throws Exception {
+        JSONObject result = new JSONObject()
+                .put("parse", 0)
+                .put("url", "http://127.0.0.1:6677/movie.mp4")
+                .put("header", "not-json")
+                .put("headers", "[\"not-an-object\"]");
+        JSONObject secured = (JSONObject)
+                BridgeMediaSessionRegistry.securePlaybackResult(result);
+        BridgeMediaSessionRegistry.Session session =
+                BridgeMediaSessionRegistry.get(
+                        secured.getString("mediaSessionID")
+                );
+        assertNotNull(session);
+        assertTrue(session.headerSnapshot().isEmpty());
+    }
+
     public void testNestedSignedURLStaysInsideProviderLoopbackSession()
             throws Exception {
         String providerProxy = "http://127.0.0.1:9978/proxy?do=play"
