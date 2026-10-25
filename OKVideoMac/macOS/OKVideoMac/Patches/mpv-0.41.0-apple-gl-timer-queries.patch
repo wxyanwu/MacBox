@@ -1,0 +1,24 @@
+--- a/video/out/opengl/ra_gl.c
++++ b/video/out/opengl/ra_gl.c
+@@ -1,1 +1,3 @@
++#include <string.h>
++
+ #include <libavutil/intreadwrite.h>
+@@ -1114,6 +1114,17 @@
+ static ra_timer *gl_timer_create(struct ra *ra)
+ {
+     GL *gl = ra_gl_get(ra);
++
++#if defined(__APPLE__) && defined(__aarch64__)
++    // Apple's OpenGL-on-Metal timer queries can synchronously submit/wait for
++    // GPU work in every shader pass, making otherwise timely frames miss their
++    // presentation deadline. These queries are optional profiling only.
++    const char *renderer = (const char *)gl->GetString(GL_RENDERER);
++    if (renderer && strncmp(renderer, "Apple", 5) == 0) {
++        MP_VERBOSE(ra, "Disabled GPU timer queries for Apple OpenGL.\n");
++        return NULL;
++    }
++#endif
+ 
+     if (!gl->GenQueries)
+         return NULL;

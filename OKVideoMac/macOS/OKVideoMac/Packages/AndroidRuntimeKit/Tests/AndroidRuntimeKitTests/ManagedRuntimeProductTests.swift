@@ -20,7 +20,7 @@ final class ManagedRuntimeProductTests: XCTestCase {
             generation.systemImagePackageID,
             "system-images;android-35;google_apis;arm64-v8a"
         )
-        XCTAssertEqual(generation.bridgeVersion, "0.3.44 (56)")
+        XCTAssertEqual(generation.bridgeVersion, "0.3.45 (57)")
         XCTAssertEqual(generation.components.count, 6)
         XCTAssertTrue(generation.components.allSatisfy {
             $0.downloadURL.scheme == "https"
@@ -545,7 +545,7 @@ private struct ProductFixture {
             apiLevel: 35,
             systemImagePackageID:
                 "system-images;android-35;google_apis;arm64-v8a",
-            bridgeVersion: "0.3.44 (56)"
+            bridgeVersion: "0.3.45 (57)"
         )
         let size = components.reduce(Int64(0)) { $0 + $1.compressedSize }
         let profile = RuntimeProfile(

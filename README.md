@@ -18,7 +18,7 @@ MacBox is maintained and released independently and is not an official upstream 
 
 ## Current status
 
-- Current app version: 1.1.3 (Build 106)
+- Current app version: 1.1.3 (Build 107)
 - Upstream baseline: OKVideoMac 0.6.1, commit `9970e2c`.
 - Product branch: `main`. The application and installers are named MacBox with independent version numbering; a new MacBox icon is included.
 - Development and device validation currently focus on Apple Silicon Macs; the minimum deployment target is macOS 12.0.

@@ -16,7 +16,7 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 
 ## 当前状态
 
-- 当前应用版本：1.1.3（Build 106）
+- 当前应用版本：1.1.3（Build 107）
 - 上游代码基线：OKVideoMac 0.6.1，提交 `9970e2c`。
 - 产品分支：`main`。应用及安装包名称为 MacBox，使用独立版本号；使用独立的 MacBox 图标。
 - 当前开发及实际验收以 Apple Silicon（M 系列）Mac 为主，最低部署目标为 macOS 12.0。

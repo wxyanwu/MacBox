@@ -14,6 +14,9 @@ BUILD_DIR="$REPRO_ROOT/build/mpv-0.41.0"
 PREFIX="$REPRO_ROOT/mpv-prefix"
 PATCH_FILE="$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch"
 VIDEOTOOLBOX_GL_PATCH_FILE="$PROJECT_DIR/Patches/mpv-0.41.0-libmpv-videotoolbox-gl.patch"
+HOTPLUG_PATCH_FILE="$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch"
+APPLE_GL_TIMER_PATCH_FILE="$PROJECT_DIR/Patches/mpv-0.41.0-apple-gl-timer-queries.patch"
+CHANNEL_MAP_PATCH_FILE="$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-channel-map.patch"
 FFMPEG_PREFIX="$REPRO_ROOT/prefix"
 REPORT_DIR="$REPRO_ROOT/reports"
 
@@ -29,7 +32,7 @@ for tool in /opt/local/bin/meson /opt/local/bin/ninja /opt/local/bin/pkg-config;
     exit 1
   fi
 done
-if [[ ! -f "$ARCHIVE" || ! -f "$PATCH_FILE" || ! -f "$VIDEOTOOLBOX_GL_PATCH_FILE" ]]; then
+if [[ ! -f "$ARCHIVE" || ! -f "$PATCH_FILE" || ! -f "$VIDEOTOOLBOX_GL_PATCH_FILE" || ! -f "$HOTPLUG_PATCH_FILE" || ! -f "$APPLE_GL_TIMER_PATCH_FILE" || ! -f "$CHANNEL_MAP_PATCH_FILE" ]]; then
   echo "Locked mpv source or patch is missing." >&2
   exit 1
 fi
@@ -60,6 +63,9 @@ rm -rf "$SOURCE_DIR" "$BUILD_DIR" "$PREFIX"
 tar -xzf "$ARCHIVE" -C "$REPRO_ROOT/src"
 /usr/bin/patch -d "$SOURCE_DIR" -p1 -i "$PATCH_FILE"
 /usr/bin/patch -d "$SOURCE_DIR" -p1 -i "$VIDEOTOOLBOX_GL_PATCH_FILE"
+/usr/bin/patch -d "$SOURCE_DIR" -p1 -i "$HOTPLUG_PATCH_FILE"
+/usr/bin/patch -d "$SOURCE_DIR" -p1 -i "$APPLE_GL_TIMER_PATCH_FILE"
+/usr/bin/patch -d "$SOURCE_DIR" -p1 -i "$CHANNEL_MAP_PATCH_FILE"
 
 export MACOSX_DEPLOYMENT_TARGET=12.0
 /opt/local/bin/meson setup "$BUILD_DIR" "$SOURCE_DIR" \

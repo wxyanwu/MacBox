@@ -34,6 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -1675,15 +1676,19 @@ public final class BridgeProtocolTest extends TestCase {
             first.setReadTimeout(5_000);
             first.setRequestProperty("Range", "bytes=0-9");
             assertEquals(206, first.getResponseCode());
+            boolean interrupted = false;
             try (InputStream input = first.getInputStream()) {
                 byte[] buffer = new byte[16];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
                     firstBytes.write(buffer, 0, count);
                 }
+            } catch (IOException expected) {
+                interrupted = true;
             } finally {
                 first.disconnect();
             }
+            assertTrue("The player must observe the truncated response", interrupted);
             assertEquals(
                     "01234",
                     firstBytes.toString(StandardCharsets.US_ASCII.name())
@@ -2775,6 +2780,70 @@ public final class BridgeProtocolTest extends TestCase {
                     header(redirected, "referer")
             );
         }
+    }
+
+    public void testTruncatedProxyBodyDoesNotEmitSuccessfulChunkTerminator()
+            throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        BufferedOutputStream output = new BufferedOutputStream(bytes);
+        InputStream interrupted = new InputStream() {
+            private boolean emitted;
+
+            @Override
+            public int read() throws IOException {
+                throw new IOException("synthetic_disconnect");
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length)
+                    throws IOException {
+                if (emitted) throw new IOException("synthetic_disconnect");
+                emitted = true;
+                byte[] partial = "partial".getBytes(StandardCharsets.US_ASCII);
+                System.arraycopy(partial, 0, buffer, offset, partial.length);
+                return partial.length;
+            }
+        };
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Range", "bytes 0-99/100");
+        headers.put("Accept-Ranges", "bytes");
+        try {
+            BridgeServer.writeProxy(
+                    output,
+                    new Object[] {206, "video/mp4", interrupted, headers},
+                    false
+            );
+            fail("A partial upstream response must report an interruption");
+        } catch (IOException expected) {
+            output.flush();
+        }
+        String wire = bytes.toString("US-ASCII");
+        assertTrue(wire.contains("Content-Range: bytes 0-99/100\r\n"));
+        assertTrue(wire.contains("7\r\npartial\r\n"));
+        assertFalse(
+                "A successful final chunk suppresses FFmpeg Range reconnect",
+                wire.endsWith("0\r\n\r\n")
+        );
+    }
+
+    public void testCompleteProxyBodyRetainsSuccessfulChunkTerminator()
+            throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        BufferedOutputStream output = new BufferedOutputStream(bytes);
+        BridgeServer.writeProxy(
+                output,
+                new Object[] {
+                        200,
+                        "video/mp4",
+                        new ByteArrayInputStream(
+                                "complete".getBytes(StandardCharsets.US_ASCII)
+                        )
+                },
+                false
+        );
+        assertTrue(bytes.toString("US-ASCII").endsWith(
+                "8\r\ncomplete\r\n0\r\n\r\n"
+        ));
     }
 
     private static AlertDialog showOwnedDialog(

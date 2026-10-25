@@ -31,7 +31,7 @@
     "architecture": "arm64",
     "apiLevel": 35,
     "systemImagePackageID": "system-images;android-35;google_apis;arm64-v8a",
-    "bridgeVersion": "0.3.44 (56)",
+    "bridgeVersion": "0.3.45 (57)",
     "components": [
       {
         "id": "zulu-jre-17.0.19-macos-arm64", "role": "jre", "vendor": "Azul Systems", "version": "17.0.19+10", "architecture": "arm64",

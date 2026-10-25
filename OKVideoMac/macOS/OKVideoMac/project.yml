@@ -20,7 +20,7 @@ settings:
     SWIFT_VERSION: "5.7"
     CLANG_ENABLE_MODULES: true
     MARKETING_VERSION: 1.1.3
-    CURRENT_PROJECT_VERSION: 106
+    CURRENT_PROJECT_VERSION: 107
 
 targets:
   OKVideoMacRelauncher:

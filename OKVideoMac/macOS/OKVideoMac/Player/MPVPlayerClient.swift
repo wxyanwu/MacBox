@@ -224,7 +224,10 @@ enum MPVTVBoxPlaybackPolicy {
                 "cache-secs=24",
                 "demuxer-max-bytes=48MiB",
                 "demuxer-max-back-bytes=12MiB",
-                "demuxer-hysteresis-secs=3"
+                // Resume reading as soon as space is available. Waiting until
+                // only three seconds remain can starve a relay whose upstream
+                // TCP connection needs time to resume after backpressure.
+                "demuxer-hysteresis-secs=0"
             ]
         } else {
             options = [
@@ -1680,7 +1683,7 @@ final class MPVPlayerClient: PlayerClient {
 
     private func schedulePlaybackDiagnostics(requestID: UUID) {
         let generation = diagnosticsGeneration
-        for delay in [2.0, 15.0] {
+        for delay in [2.0, 15.0, 30.0, 60.0, 120.0, 180.0, 300.0] {
             queue.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self,
                       self.isRunning,
@@ -1702,11 +1705,23 @@ final class MPVPlayerClient: PlayerClient {
         client: OpaquePointer
     ) {
         let names = [
+            "time-pos",
+            "pause",
+            "paused-for-cache",
+            "cache-speed",
             "hwdec-current",
+            "current-ao",
+            "audio-codec-name",
+            "audio-out-params/samplerate",
+            "audio-out-params/channel-count",
             "video-codec",
             "video-format",
+            "container-fps",
             "estimated-vf-fps",
             "display-fps",
+            "estimated-display-fps",
+            "display-sync-active",
+            "avsync",
             "demuxer-cache-duration",
             "decoder-frame-drop-count",
             "frame-drop-count"

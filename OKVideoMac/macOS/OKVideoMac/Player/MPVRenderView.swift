@@ -1,6 +1,8 @@
 import AppKit
 import Darwin
 import OpenGL
+import OpenGL.GL3
+import QuartzCore
 import SwiftUI
 
 extension Notification.Name {
@@ -254,16 +256,100 @@ enum MPVRenderVisibilityPolicy {
         isAttachedToWindow: Bool,
         isWindowVisible: Bool,
         isMiniaturized: Bool,
-        isOcclusionVisible: Bool
+        isOcclusionVisible _: Bool
     ) -> Bool {
+        // Window capture can remain visible to the user while macOS reports
+        // the underlying window as occluded. Skipping those frames freezes
+        // shared/captured playback. Only actual hiding or minimization may
+        // suspend drawable updates.
         isAttachedToWindow
             && isWindowVisible
             && !isMiniaturized
-            && isOcclusionVisible
     }
 }
 
-final class MPVOpenGLView: NSOpenGLView {
+/// Core Animation owns the drawable. Rendering into its current framebuffer
+/// avoids the synchronous WindowServer flush used by a window-bound GL view.
+private final class MPVOpenGLLayer: CAOpenGLLayer {
+    weak var renderView: MPVOpenGLView?
+    private let contextOwner: NSOpenGLContext
+    private let formatOwner: NSOpenGLPixelFormat
+    private let glContext: CGLContextObj
+    private let glPixelFormat: CGLPixelFormatObj
+
+    init(view: MPVOpenGLView, context: NSOpenGLContext, format: NSOpenGLPixelFormat) {
+        renderView = view
+        contextOwner = context
+        formatOwner = format
+        glContext = context.cglContextObj!
+        glPixelFormat = format.cglPixelFormatObj!
+        super.init()
+        isAsynchronous = false
+        isOpaque = true
+        autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull()]
+    }
+
+    override init(layer: Any) {
+        let source = layer as! MPVOpenGLLayer
+        renderView = source.renderView
+        contextOwner = source.contextOwner
+        formatOwner = source.formatOwner
+        glContext = source.glContext
+        glPixelFormat = source.glPixelFormat
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func copyCGLPixelFormat(forDisplayMask mask: UInt32) -> CGLPixelFormatObj {
+        CGLRetainPixelFormat(glPixelFormat)
+    }
+
+    override func copyCGLContext(forPixelFormat format: CGLPixelFormatObj) -> CGLContextObj {
+        CGLRetainContext(glContext)
+    }
+
+    override func draw(
+        inCGLContext context: CGLContextObj,
+        pixelFormat: CGLPixelFormatObj,
+        forLayerTime time: CFTimeInterval,
+        displayTime: UnsafePointer<CVTimeStamp>?
+    ) {
+        // This layer is synchronous; all mpv GL work stays on the main thread.
+        guard Thread.isMainThread else { return }
+        CGLSetCurrentContext(context)
+        var viewport: [GLint] = [0, 0, 0, 0]
+        var framebuffer: GLint = 0
+        glGetIntegerv(GLenum(GL_VIEWPORT), &viewport)
+        glGetIntegerv(GLenum(GL_DRAW_FRAMEBUFFER_BINDING), &framebuffer)
+        let didRender = MainActor.assumeIsolated {
+            renderView?.renderLayerFrame(
+                framebuffer: framebuffer,
+                width: viewport[2],
+                height: viewport[3]
+            ) ?? false
+        }
+        guard didRender else { return }
+        // CAOpenGLLayer owns presentation: its documented superclass draw
+        // flushes the layer context. Do not swap a window drawable here.
+        super.draw(
+            inCGLContext: context,
+            pixelFormat: pixelFormat,
+            forLayerTime: time,
+            displayTime: displayTime
+        )
+        MainActor.assumeIsolated {
+            renderView?.completeLayerFrame(width: viewport[2], height: viewport[3])
+        }
+    }
+}
+
+final class MPVOpenGLView: NSView {
+    let openGLContext: NSOpenGLContext?
+    private var renderLayer: MPVOpenGLLayer?
+    private var isPresentingFrame = false
+    private var renderedFrameCount: UInt64 = 0
     private let player: MPVPlayerClient
     private let renderOwnerID: UUID
     private let onError: (Error) -> Void
@@ -273,6 +359,11 @@ final class MPVOpenGLView: NSOpenGLView {
     private var callbackBox: MPVRenderCallbackBox?
     private var didReportRenderError = false
     private var isSurfaceReady = false
+    private var cadenceStart: UInt64 = 0
+    private var cadencePrevious: UInt64 = 0
+    private var cadenceSubmissions = 0
+    private var cadenceMaxGap: UInt64 = 0
+    private var cadenceReports = 0
 
     init(
         player: MPVPlayerClient,
@@ -297,8 +388,15 @@ final class MPVOpenGLView: NSOpenGLView {
             0
         ]
         let format = NSOpenGLPixelFormat(attributes: attributes)
-        super.init(frame: .zero, pixelFormat: format)!
-        wantsBestResolutionOpenGLSurface = true
+        openGLContext = format.flatMap { NSOpenGLContext(format: $0, share: nil) }
+        super.init(frame: .zero)
+        if let format, let openGLContext {
+            let surface = MPVOpenGLLayer(view: self, context: openGLContext, format: format)
+            renderLayer = surface
+            wantsLayer = true
+            layer = surface
+        }
+        prepareOpenGL()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(playerWillShutdown(_:)),
@@ -312,8 +410,7 @@ final class MPVOpenGLView: NSOpenGLView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func prepareOpenGL() {
-        super.prepareOpenGL()
+    func prepareOpenGL() {
         guard renderContext == nil else { return }
         openGLContext?.makeCurrentContext()
         var swapInterval: GLint = 1
@@ -349,18 +446,25 @@ final class MPVOpenGLView: NSOpenGLView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateWindowObservers()
+        guard window != nil else {
+            markSurfaceUnavailable()
+            return
+        }
+        renderLayer?.frame = bounds
+        renderLayer?.contentsScale = window?.backingScaleFactor ?? 1
+        callbackBox?.requestDisplay()
         evaluateSurfaceReadiness()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        synchronizeDrawableAfterWindowLayout()
     }
 
     override func layout() {
         super.layout()
-        evaluateSurfaceReadiness()
-    }
-
-    override func reshape() {
-        super.reshape()
-        guard window?.inLiveResize != true else { return }
-        needsDisplay = true
+        renderLayer?.frame = bounds
+        renderLayer?.contentsScale = window?.backingScaleFactor ?? 1
         evaluateSurfaceReadiness()
     }
 
@@ -380,18 +484,49 @@ final class MPVOpenGLView: NSOpenGLView {
     }
 
     /// Window chrome changes (notably toggling `fullSizeContentView`) can move
-    /// an NSOpenGLView without producing the same drawable update as an
+    /// the render surface without producing the same drawable update as an
     /// ordinary user resize. Keep the OpenGL drawable in lockstep with the
     /// final AppKit layout instead of waiting for a full-screen round trip.
     func synchronizeDrawableAfterWindowLayout() {
         guard window?.inLiveResize != true else { return }
-        openGLContext?.update()
-        needsDisplay = true
+        renderLayer?.frame = bounds
+        renderLayer?.contentsScale = window?.backingScaleFactor ?? 1
         callbackBox?.requestDisplay()
         evaluateSurfaceReadiness()
     }
 
+    @discardableResult
+    private func presentLayerFrame(acknowledgeSkippedFrame: Bool = false) -> Bool {
+        guard !isPresentingFrame, let renderLayer, let context = openGLContext?.cglContextObj else { return false }
+        isPresentingFrame = true
+        defer { isPresentingFrame = false }
+        CGLLockContext(context)
+        defer { CGLUnlockContext(context) }
+        CGLSetCurrentContext(context)
+        let previousCount = renderedFrameCount
+        renderLayer.display()
+        // AppKit commits the layer at its normal display-cycle boundary.
+        // Forcing a transaction here also synchronously lays out SwiftUI
+        // controls on every video frame and delays the next render callback.
+        let didRender = renderedFrameCount != previousCount
+        if !didRender, acknowledgeSkippedFrame, let renderContext {
+            // Core Animation can omit a layer draw while it is detached or
+            // covered. Advanced render control still requires acknowledgement
+            // of the announced frame, otherwise the video output can stall.
+            do {
+                try player.skipRender(renderContext)
+            } catch {
+                report(error)
+            }
+        }
+        return didRender
+    }
+
     override func draw(_ dirtyRect: NSRect) {
+        presentLayerFrame()
+    }
+
+    fileprivate func renderLayerFrame(framebuffer: GLint, width: GLint, height: GLint) -> Bool {
         // AppKit can deliver one final layer-backed draw after this view has
         // detached from its drawable. At that point NSGraphicsContext has no
         // current CGContext, so even a fallback NSColor fill traps. A nil mpv
@@ -400,28 +535,34 @@ final class MPVOpenGLView: NSOpenGLView {
         guard let renderContext,
               let openGLContext,
               let framebufferSize = MPVRenderSafetyPolicy.framebufferSize(
-                backingBounds: convertToBacking(bounds),
+                backingBounds: NSRect(x: 0, y: 0, width: Int(width), height: Int(height)),
                 isInLiveResize: window?.inLiveResize == true,
                 isAttachedToWindow: window != nil
-              ) else { return }
+              ) else { return false }
         openGLContext.makeCurrentContext()
         do {
             try player.render(
                 renderContext,
-                framebuffer: 0,
+                framebuffer: framebuffer,
                 width: framebufferSize.width,
                 height: framebufferSize.height,
                 flipY: true
             )
-            openGLContext.flushBuffer()
-            markSurfaceReadyAfterRenderProbe(framebufferSize: framebufferSize)
-            player.reportSwap(renderContext)
+            return true
         } catch {
             report(error)
+            return false
         }
     }
 
-    /// Acknowledges libmpv's render wake-up before asking AppKit to draw.
+    fileprivate func completeLayerFrame(width: GLint, height: GLint) {
+        guard let renderContext else { return }
+        renderedFrameCount &+= 1
+        markSurfaceReadyAfterRenderProbe(framebufferSize: (width: width, height: height))
+        player.reportSwap(renderContext)
+    }
+
+    /// Consumes libmpv's render wake-up on the main OpenGL thread.
     ///
     /// All mpv render functions for the OpenGL backend must run with the same
     /// OpenGL context current. The callback itself can arrive on an arbitrary
@@ -442,7 +583,11 @@ final class MPVOpenGLView: NSOpenGLView {
             isOcclusionVisible:
                 window?.occlusionState.contains(.visible) == true
         ) {
-            needsDisplay = true
+            // Submit the announced frame on the main OpenGL thread. A second
+            // AppKit invalidation can defer it beyond the intended swap.
+            if presentLayerFrame(acknowledgeSkippedFrame: true) {
+                recordVisibleSubmission()
+            }
         } else {
             // Advanced render control requires every announced frame to be
             // acknowledged. Skip it without touching the drawable so hidden
@@ -453,6 +598,36 @@ final class MPVOpenGLView: NSOpenGLView {
                 report(error)
             }
         }
+    }
+
+    private func recordVisibleSubmission() {
+        guard cadenceReports < 10 else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        if cadenceStart == 0 {
+            cadenceStart = now
+            cadencePrevious = now
+            return
+        }
+        cadenceSubmissions += 1
+        cadenceMaxGap = max(cadenceMaxGap, now - cadencePrevious)
+        cadencePrevious = now
+        let seconds = Double(now - cadenceStart) / 1_000_000_000
+        guard seconds >= 30 else { return }
+        // Submission cadence is separate from source FPS and cumulative mpv
+        // drops. Pauses, seeks and hidden-window intervals can lower this rate.
+        PlayerExperimentLogger.performance(
+            "phase=render_cadence window_s=\(String(format: "%.2f", seconds))"
+                + " submissions=\(cadenceSubmissions)"
+                + " submissions_per_s=\(String(format: "%.2f", Double(cadenceSubmissions) / seconds))"
+                + " max_gap_ms=\(String(format: "%.2f", Double(cadenceMaxGap) / 1_000_000))",
+            playerID: renderOwnerID,
+            requestID: nil,
+            mode: player.teardownMode
+        )
+        cadenceReports += 1
+        cadenceStart = now
+        cadenceSubmissions = 0
+        cadenceMaxGap = 0
     }
 
     func tearDown() {
@@ -529,10 +704,8 @@ final class MPVOpenGLView: NSOpenGLView {
                   isInLiveResize: window?.inLiveResize == true,
                   isAttachedToWindow: window != nil
               ) != nil else { return }
-        // `NSOpenGLView` has no standalone "drawable is ready" callback.
-        // Schedule an actual empty mpv render + drawable flush. Only that
-        // successful render probe may publish readiness and release loadfile.
-        needsDisplay = true
+        // Only an actual layer framebuffer render may release loadfile.
+        presentLayerFrame()
     }
 
     private func markSurfaceReadyAfterRenderProbe(

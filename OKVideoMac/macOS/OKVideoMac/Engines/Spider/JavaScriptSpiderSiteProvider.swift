@@ -6179,8 +6179,8 @@ actor AndroidRuntimeStartupSingleFlight {
 }
 
 actor AndroidDexBridgeRuntime {
-    static let bridgeVersion = "0.3.44"
-    static let bridgeVersionCode = 56
+    static let bridgeVersion = "0.3.45"
+    static let bridgeVersionCode = 57
     static let bridgeApplicationID = "com.macbox.dexbridge"
     static let bridgeCertificateSHA256 =
         "33e95ef23b662f2629a23df892aaff52ae6216f7492cfb559a63d37247a059e0"

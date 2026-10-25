@@ -6,3 +6,10 @@
 - Never replace either installed copy when packaging or bundle verification fails.
 
 - Product branch: `main`; product name: MacBox. The macOS Bundle ID is `com.MacBox.MacBox`, and new data belongs in `~/Library/Application Support/MacBox`. This product starts with fresh data; do not reintroduce OKVideoMac data migration. Keep upstream attribution in source and legal notices.
+
+## Artifact cleanup
+
+- Follow the cleanup rules in `../AGENTS.md` after development, testing and packaging. Keep one latest verified MacBox installer (DMG by default); remove superseded installers, duplicate package formats, obsolete candidate app bundles and disposable test outputs when no task still needs them.
+- The pre-install backup required above is temporary: remove superseded app/runtime backups only after the replacement has passed installation, startup and user-data checks and no unresolved regression requires rollback. Keep recovery assets while verification fails or remains incomplete.
+- Preserve running Applications/Desktop copies, subscriptions, preferences, viewing history, active Android runtime/AVD data, persistent SDK/JRE paths, required native build inputs, source-release obligations and necessary failure evidence. Check references before deleting files from generated directories.
+- Documentation-only changes and cleanup-policy edits do not trigger the Release packaging or app replacement workflow above.

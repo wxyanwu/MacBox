@@ -2200,7 +2200,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertEqual(valid?.height, 1_080)
     }
 
-    func testMPVRenderVisibilitySuppressesHiddenAndMiniaturizedSurfaces() {
+    func testMPVRenderVisibilityKeepsCoveredWindowsButSuppressesHiddenSurfaces() {
         XCTAssertTrue(
             MPVRenderVisibilityPolicy.shouldRequestDisplay(
                 isAttachedToWindow: true,
@@ -2217,12 +2217,28 @@ final class OKVideoMacTests: XCTestCase {
                 isOcclusionVisible: true
             )
         )
-        XCTAssertFalse(
+        XCTAssertTrue(
             MPVRenderVisibilityPolicy.shouldRequestDisplay(
                 isAttachedToWindow: true,
                 isWindowVisible: true,
                 isMiniaturized: false,
                 isOcclusionVisible: false
+            )
+        )
+        XCTAssertFalse(
+            MPVRenderVisibilityPolicy.shouldRequestDisplay(
+                isAttachedToWindow: true,
+                isWindowVisible: false,
+                isMiniaturized: false,
+                isOcclusionVisible: true
+            )
+        )
+        XCTAssertFalse(
+            MPVRenderVisibilityPolicy.shouldRequestDisplay(
+                isAttachedToWindow: false,
+                isWindowVisible: true,
+                isMiniaturized: false,
+                isOcclusionVisible: true
             )
         )
     }
@@ -2467,6 +2483,7 @@ final class OKVideoMacTests: XCTestCase {
         XCTAssertTrue(options.contains("cache-secs=24"))
         XCTAssertTrue(options.contains("demuxer-max-bytes=48MiB"))
         XCTAssertTrue(options.contains("demuxer-max-back-bytes=12MiB"))
+        XCTAssertTrue(options.contains("demuxer-hysteresis-secs=0"))
         XCTAssertTrue(options.contains("demuxer-lavf-format=hls"))
 
         let fallback = MPVTVBoxPlaybackPolicy.loadCommand(

@@ -125,6 +125,13 @@ LEGAL_ROOT="$APP_DESTINATION/Contents/Resources/Legal"
 SBOM_DIR="$LEGAL_ROOT/Compliance/SBOM"
 GRADLE_LOCK="$SOURCE_ROOT/Helpers/AndroidDexBridge/app/gradle.lockfile"
 
+LIBMPV_INPUT="$(find "$LIBMPV_ROOT" -name 'libmpv*.dylib' -type f | head -n 1)"
+if [[ -z "$LIBMPV_INPUT" ]]; then
+  echo "Run build-libmpv.sh before packaging." >&2
+  exit 1
+fi
+python3 "$SCRIPT_DIR/verify-mpv-render-features.py" "$LIBMPV_INPUT"
+
 legal_source_files=(
   "$SOURCE_ROOT/LICENSE"
   "$SOURCE_ROOT/NOTICE.md"
@@ -135,6 +142,10 @@ legal_source_files=(
   "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-without-cocoa.NOTICE.md"
   "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch"
   "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.NOTICE.md"
+  "$PROJECT_DIR/Patches/mpv-0.41.0-apple-gl-timer-queries.patch"
+  "$PROJECT_DIR/Patches/mpv-0.41.0-apple-gl-timer-queries.NOTICE.md"
+  "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-channel-map.patch"
+  "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-channel-map.NOTICE.md"
   "$REPOSITORY_ROOT/Docs/THIRD_PARTY_LICENSE_AUDIT.md"
   "$REPOSITORY_ROOT/Docs/SOURCE_PROVENANCE_MANIFEST.md"
   "$REPOSITORY_ROOT/Docs/BINARY_SOURCE_MAPPING.md"
@@ -311,6 +322,12 @@ cp "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-without-cocoa.NOTICE.md" \
   "$LEGAL_ROOT/ModifiedSources/"
 cp "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch" \
   "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.NOTICE.md" \
+  "$LEGAL_ROOT/ModifiedSources/"
+cp "$PROJECT_DIR/Patches/mpv-0.41.0-apple-gl-timer-queries.patch" \
+  "$PROJECT_DIR/Patches/mpv-0.41.0-apple-gl-timer-queries.NOTICE.md" \
+  "$LEGAL_ROOT/ModifiedSources/"
+cp "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-channel-map.patch" \
+  "$PROJECT_DIR/Patches/mpv-0.41.0-coreaudio-channel-map.NOTICE.md" \
   "$LEGAL_ROOT/ModifiedSources/"
 cp "$REPOSITORY_ROOT/Docs/THIRD_PARTY_LICENSE_AUDIT.md" \
   "$LEGAL_ROOT/Compliance/"

@@ -1864,15 +1864,12 @@ final class BridgeServer {
                         // OkHttp reports a ProtocolException when a provider
                         // closes a nominal range before its declared length.
                         // The response headers are already committed, so an
-                        // HTTP error is impossible. Close our chunked body
-                        // cleanly: libmpv can then observe a short range and
-                        // issue its own continuation request instead of seeing
-                        // a malformed chunk stream and `loading failed`.
-                        output.write(
-                                "0\r\n\r\n".getBytes(
-                                        StandardCharsets.US_ASCII
-                                )
-                        );
+                        // HTTP error is impossible. Flush the received bytes
+                        // but leave the chunked body incomplete. A successful
+                        // final chunk makes FFmpeg close its HTTP context as
+                        // normal EOF before its Range reconnect path runs.
+                        // An interrupted chunk stream preserves the error and
+                        // lets libmpv resume at the exact received offset.
                         output.flush();
                         throw new MediaResponseCommittedException(
                                 upstreamFailure,
