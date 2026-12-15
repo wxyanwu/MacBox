@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create deterministic OKVideoMac corresponding-source release artifacts."""
+"""Create deterministic MacBox corresponding-source release artifacts."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def verify_binary_binding(binary: Path, index: Path, apk: Optional[Path]) -> Non
 
 
 def parse_release(repo: Path) -> tuple[str, str]:
-    project = repo / "OKVideoMac/macOS/OKVideoMac/project.yml"
+    project = repo / "MacBox/macOS/MacBox/project.yml"
     version = None
     build = None
     for line in project.read_text(encoding="utf-8").splitlines():
@@ -96,7 +96,7 @@ def download_locked(entry: dict[str, object], cache: Path, offline: bool) -> Pat
         if offline:
             fail(f"Locked source is missing in offline mode: {destination}")
         request = urllib.request.Request(
-            str(entry["url"]), headers={"User-Agent": "OKVideoMac-source-release/1"}
+            str(entry["url"]), headers={"User-Agent": "MacBox-source-release/1"}
         )
         temporary = destination.with_suffix(destination.suffix + ".download")
         try:
@@ -276,7 +276,7 @@ def copy_relative(repo: Path, staging: Path, relative: str) -> None:
 
 def write_readme(path: Path, commit: str, working_tree: bool = False) -> None:
     path.write_text(
-        "OKVideoMac third-party corresponding source\n"
+        "MacBox third-party corresponding source\n"
         f"Project commit: {commit}\n"
         + ("Local working tree changes are included in the project source archive.\n" if working_tree else "")
         + "\n"
@@ -338,7 +338,7 @@ def make_source_release(args: argparse.Namespace) -> None:
         deterministic_git_archive(repo, commit, project_archive, f"{base}-source")
 
     filtered_fongmi = None
-    with tempfile.TemporaryDirectory(prefix="okvideomac-source-release-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="macbox-source-release-") as temporary:
         root = Path(temporary)
         third = root / "third-party"
         sources = third / "SourceInputs"
@@ -376,21 +376,21 @@ def make_source_release(args: argparse.Namespace) -> None:
             "Docs/native/PHASE4_CANDIDATE_ABI_CAPABILITY.md",
             "Docs/native/PHASE4_PLAYBACK_REGRESSION.md",
             "Docs/native/MANUAL_PLAYBACK_REGRESSION.md",
-            "OKVideoMac/Helpers/AndroidDexBridge/FONGMI_CATVOD_CHANGES.md",
-            "OKVideoMac/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md",
-            "OKVideoMac/Helpers/AndroidDexBridge/app/gradle.lockfile",
-            "OKVideoMac/Helpers/AndroidDexBridge/gradle/wrapper/gradle-wrapper.properties",
-            "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch",
-            "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-without-cocoa.NOTICE.md",
-            "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch",
-            "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.NOTICE.md",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/build-libmpv.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/build-libmpv-repro.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/build-third-party-native.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/create-repro-experiment-app.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/test-lgpl-replacement.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/build-quickjs.sh",
-            "OKVideoMac/macOS/OKVideoMac/Scripts/build-android-dex-bridge.sh",
+            "MacBox/Helpers/AndroidDexBridge/FONGMI_CATVOD_CHANGES.md",
+            "MacBox/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md",
+            "MacBox/Helpers/AndroidDexBridge/app/gradle.lockfile",
+            "MacBox/Helpers/AndroidDexBridge/gradle/wrapper/gradle-wrapper.properties",
+            "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch",
+            "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-without-cocoa.NOTICE.md",
+            "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch",
+            "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.NOTICE.md",
+            "MacBox/macOS/MacBox/Scripts/build-libmpv.sh",
+            "MacBox/macOS/MacBox/Scripts/build-libmpv-repro.sh",
+            "MacBox/macOS/MacBox/Scripts/build-third-party-native.sh",
+            "MacBox/macOS/MacBox/Scripts/create-repro-experiment-app.sh",
+            "MacBox/macOS/MacBox/Scripts/test-lgpl-replacement.sh",
+            "MacBox/macOS/MacBox/Scripts/build-quickjs.sh",
+            "MacBox/macOS/MacBox/Scripts/build-android-dex-bridge.sh",
         ):
             copy_relative(repo, recipes, relative)
         write_readme(third / "README.txt", commit, args.working_tree)
@@ -399,12 +399,12 @@ def make_source_release(args: argparse.Namespace) -> None:
         licenses = root / "licenses"
         licenses.mkdir()
         for relative in (
-            "OKVideoMac/LICENSE",
-            "OKVideoMac/NOTICE.md",
-            "OKVideoMac/THIRD_PARTY_NOTICES.md",
-            "OKVideoMac/THIRD_PARTY_LICENSES",
-            "OKVideoMac/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md",
-            "OKVideoMac/Helpers/AndroidDexBridge/FONGMI_CATVOD_CHANGES.md",
+            "MacBox/LICENSE",
+            "MacBox/NOTICE.md",
+            "MacBox/THIRD_PARTY_NOTICES.md",
+            "MacBox/THIRD_PARTY_LICENSES",
+            "MacBox/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md",
+            "MacBox/Helpers/AndroidDexBridge/FONGMI_CATVOD_CHANGES.md",
             "Docs/APP_ICON_PROVENANCE.md",
             "Docs/BINARY_SOURCE_MAPPING.md",
             "Docs/MPL_GPL_COMBINATION_REVIEW.md",
@@ -446,7 +446,7 @@ def make_source_release(args: argparse.Namespace) -> None:
             "sha256": sha256(licenses_archive),
         },
     }
-    notices_input = repo / "OKVideoMac/THIRD_PARTY_NOTICES.md"
+    notices_input = repo / "MacBox/THIRD_PARTY_NOTICES.md"
     notices = output / "THIRD_PARTY_NOTICES.md"
     if notices_input != notices:
         temporary_notices = notices.with_suffix(notices.suffix + ".tmp")
@@ -522,14 +522,14 @@ def make_source_release(args: argparse.Namespace) -> None:
                 "source": "mpv-v0.41.0.tar.gz",
                 "source_sha256": "ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209",
                 "patch": "mpv-0.41.0-coreaudio-without-cocoa.patch",
-                "patch_sha256": sha256(repo / "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch"),
+                "patch_sha256": sha256(repo / "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch"),
                 "hotplug_patch": "mpv-0.41.0-coreaudio-hotplug-lifetime.patch",
-                "hotplug_patch_sha256": sha256(repo / "OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch"),
-                "build_recipe": "OKVideoMac/macOS/OKVideoMac/Scripts/build-libmpv.sh",
+                "hotplug_patch_sha256": sha256(repo / "MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-hotplug-lifetime.patch"),
+                "build_recipe": "MacBox/macOS/MacBox/Scripts/build-libmpv.sh",
             },
             "android_apk": {
                 "project_source": project_archive.name,
-                "dependency_lock": "OKVideoMac/Helpers/AndroidDexBridge/app/gradle.lockfile",
+                "dependency_lock": "MacBox/Helpers/AndroidDexBridge/app/gradle.lockfile",
                 "fongmi_upstream_commit": "5fdff00a602dc56e8ba756174daef20edab024f2",
                 "fongmi_filtered_source": fongmi_subset_name,
                 "fongmi_filtered_source_sha256": subset_sha,

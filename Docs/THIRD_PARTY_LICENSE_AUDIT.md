@@ -172,7 +172,7 @@ OKVideoMac executable
 - 上游：<https://github.com/mpv-player/mpv/releases/tag/v0.41.0>
 - 源码 URL：`https://github.com/mpv-player/mpv/archive/refs/tags/v0.41.0.tar.gz`
 - 固定 SHA-256：`ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209`
-- 脚本证据：`OKVideoMac/macOS/OKVideoMac/Scripts/build-libmpv.sh:11-16,56-69`
+- 脚本证据：`MacBox/macOS/MacBox/Scripts/build-libmpv.sh:11-16,56-69`
 - 项目补丁：`Patches/mpv-0.41.0-coreaudio-without-cocoa.patch`
 - 补丁内容：把 `osdep/utils-mac.c` 从 Cocoa feature 条件中移到所有 Darwin build，属于对 GPL 上游构建源码的修改。
 - 最终 `libmpv.dylib` SHA-256：`6f2f7f53ed3ec1309ae6cef869dd8a83bb4bfff09ad9d61a87f6e2f5778b0cd4`
@@ -334,14 +334,14 @@ App 同时打包 `mpv-GPL-2.0-or-later.txt` 与 `mpv-LGPL-2.1-or-later.txt`，�
 - 上游：<https://github.com/FongMi/TV/tree/5fdff00a602dc56e8ba756174daef20edab024f2>
 - 固定提交：`5fdff00a602dc56e8ba756174daef20edab024f2`
 - 上游许可证：GPL-3.0。
-- 仓库路径：`OKVideoMac/Helpers/AndroidDexBridge/catvod/src/main`。
+- 仓库路径：`MacBox/Helpers/AndroidDexBridge/catvod/src/main`。
 - `Helpers/AndroidDexBridge/README.md:11-12` 明确承认该目录从固定 FongMi revision 复制。
 - 与本地忽略的固定上游 checkout 比较：除 manifest 换行外，实质修改是 `com/github/catvod/Proxy.java` 把默认端口 `-1` 改成 `9978` 并加注释。
 - 这不是仅研究协议后的 clean-room Swift implementation；它是直接复制并修改的 GPL 源码，并进入 APK。
 
 义务：GPLv3 许可证、上游版权、修改说明/日期、完整对应源码和构建安装信息。当前源码位于仓库有利于履约，但发布页面/App 必须把 APK 与该源码版本明确关联。
 
-严重矛盾：`OKVideoMac/NOTICE.md:13-18` 声称 distribution 不构建或打包 Android upstream source tree，也声称省略 Java/Dex plugins；实际 `project.yml:69-77` 把 APK 复制入 App，APK 又包含上述 catvod。必须在任何发布前修正。
+严重矛盾：`MacBox/NOTICE.md:13-18` 声称 distribution 不构建或打包 Android upstream source tree，也声称省略 Java/Dex plugins；实际 `project.yml:69-77` 把 APK 复制入 App，APK 又包含上述 catvod。必须在任何发布前修正。
 
 ### 10.2 APK Maven runtime 依赖
 
@@ -662,16 +662,16 @@ diff -qr Helpers/AndroidDexBridge/catvod/src/main \
 
 关键仓库证据：
 
-- `OKVideoMac/macOS/OKVideoMac/Scripts/build-libmpv.sh:11-16,38-52,56-101`
-- `OKVideoMac/macOS/OKVideoMac/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch:1-20`
-- `OKVideoMac/macOS/OKVideoMac/Scripts/package-app.sh:157-205,225-284`
-- `OKVideoMac/macOS/OKVideoMac/project.yml:35-42,69-128,141-146`
-- `OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Package.swift:5-45`
-- `OKVideoMac/Helpers/AndroidDexBridge/catvod/build.gradle:20-35`
-- `OKVideoMac/Helpers/AndroidDexBridge/app/build.gradle:5-53`
-- `OKVideoMac/Helpers/AndroidDexBridge/catvod/src/main/java/com/github/catvod/Proxy.java:5-22`
-- `OKVideoMac/NOTICE.md:3-18`
-- `OKVideoMac/macOS/OKVideoMac/Docs/THIRD_PARTY_LICENSES.md:3-13`
+- `MacBox/macOS/MacBox/Scripts/build-libmpv.sh:11-16,38-52,56-101`
+- `MacBox/macOS/MacBox/Patches/mpv-0.41.0-coreaudio-without-cocoa.patch:1-20`
+- `MacBox/macOS/MacBox/Scripts/package-app.sh:157-205,225-284`
+- `MacBox/macOS/MacBox/project.yml:35-42,69-128,141-146`
+- `MacBox/macOS/MacBox/Packages/OKVideoKit/Package.swift:5-45`
+- `MacBox/Helpers/AndroidDexBridge/catvod/build.gradle:20-35`
+- `MacBox/Helpers/AndroidDexBridge/app/build.gradle:5-53`
+- `MacBox/Helpers/AndroidDexBridge/catvod/src/main/java/com/github/catvod/Proxy.java:5-22`
+- `MacBox/NOTICE.md:3-18`
+- `MacBox/macOS/MacBox/Docs/THIRD_PARTY_LICENSES.md:3-13`
 
 官方上游许可证参考：mpv <https://github.com/mpv-player/mpv#license--copyright>、FFmpeg <https://ffmpeg.org/doxygen/trunk/md_LICENSE.html>、Node 22.23.0 <https://nodejs.org/download/release/v22.23.0/>、QuickJS <https://bellard.org/quickjs/>、FongMi/TV 固定提交 <https://github.com/FongMi/TV/tree/5fdff00a602dc56e8ba756174daef20edab024f2>。
 

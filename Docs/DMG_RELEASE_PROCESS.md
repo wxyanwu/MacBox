@@ -42,7 +42,7 @@ requirements and all other signing errors must remain enforced.
 
 ## Pipeline
 
-`OKVideoMac/macOS/OKVideoMac/Scripts/package-app.sh` 必须从干净 Git commit
+`MacBox/macOS/MacBox/Scripts/package-app.sh` 必须从干净 Git commit
 执行，并按固定顺序完成：
 
 1. Release / arm64 / macOS 12.0 构建；
@@ -66,7 +66,7 @@ staple 或 Gatekeeper 已完成。凭据只通过 Keychain profile 提供，不�
 ```sh
 export DEVELOPER_ID_APPLICATION='Developer ID Application: Name (TEAMID)'
 export OKVIDEOMAC_NOTARY_PROFILE='OKVideoMac-Notary'
-OKVideoMac/macOS/OKVideoMac/Scripts/package-app.sh \
+MacBox/macOS/MacBox/Scripts/package-app.sh \
   --mode distribution \
   --notarize
 ```

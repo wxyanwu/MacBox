@@ -1,6 +1,6 @@
 # Basic Live Phase 3 — 共享播放生命周期补充决策
 
-> 历史审计记录：以下结论描述 2026-09-08 当时的阶段，不能替代 0.6.0 发布验收。共享播放器所有权及 Native Live 网络保护已实施；`info: []` 缺陷已由 0.6.0 的 empty-VOD 回归修复。当前能力见 [兼容矩阵](../OKVideoMac/macOS/OKVideoMac/Docs/COMPATIBILITY.md)。
+> 历史审计记录：以下结论描述 2026-09-08 当时的阶段，不能替代 0.6.0 发布验收。共享播放器所有权及 Native Live 网络保护已实施；`info: []` 缺陷已由 0.6.0 的 empty-VOD 回归修复。当前能力见 [兼容矩阵](../MacBox/macOS/MacBox/Docs/COMPATIBILITY.md)。
 
 日期：2026-09-08。状态：**待用户确认，未实施共享播放器改动**。
 
@@ -15,7 +15,7 @@ AppState 的部分状态有请求校验，底层生命周期和关闭收尾却�
 
 ## 代码证据
 
-路径均相对于 `OKVideoMac/macOS/OKVideoMac`：
+路径均相对于 `MacBox/macOS/MacBox`：
 
 - `Player/MPVPlayerClient.swift:2607` 的 `prepareForPlayback(requestID:)`
   把请求 ID 用于启动 trace，但等待 teardown/设置后不校验当前请求意图。

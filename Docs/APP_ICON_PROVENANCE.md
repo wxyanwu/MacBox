@@ -4,7 +4,7 @@ Current product: MacBox 1.0.0 (Build 102), 2026-09-28.
 
 The current icon is newly generated artwork: a blue rounded tile containing a cyan box and white play symbol. It was created with the built-in image generation tool from a text-only brief, without the upstream icon as input. No external stock image, logo, or font was supplied.
 
-Master: `OKVideoMac/Assets/AppIcon/MacBox-AppIcon-master.png`
+Master: `MacBox/Assets/AppIcon/MacBox-AppIcon-master.png`
 
 Master SHA-256: `a327dba4334a08e2d10473a015a0851f985b08ad1c86771e03905e8359a01bbc`
 
@@ -28,7 +28,7 @@ OKVideoMac v0.3.41 Build 65 ships the red/coral icon with a white rounded
 aperture and play mark. Its source identity is the ten PNG files in:
 
 ```text
-OKVideoMac/macOS/OKVideoMac/Resources/Assets.xcassets/AppIcon.appiconset/
+MacBox/macOS/MacBox/Resources/Assets.xcassets/AppIcon.appiconset/
 ```
 
 Commit `ae7fa3d20c2feb46f53758f946d7b18cd239b76a` replaced those ten catalog
@@ -49,8 +49,8 @@ The following retained files document an earlier, intermediate icon-generation
 stage introduced in commit `8e05a3d344903295ff66de6cde52ca4ed7158b44`:
 
 ```text
-OKVideoMac/Assets/AppIcon/OKVideoMac-AppIcon-ImageGen-source.png
-OKVideoMac/Assets/AppIcon/OKVideoMac-AppIcon-master-1024.png
+MacBox/Assets/AppIcon/OKVideoMac-AppIcon-ImageGen-source.png
+MacBox/Assets/AppIcon/OKVideoMac-AppIcon-master-1024.png
 ```
 
 They depict a deep-indigo tile with a teal/cyan ribbon and play motif. At the

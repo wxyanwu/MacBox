@@ -21,8 +21,8 @@ SPDX_NS = uuid.UUID("2a2eb62c-ad1f-4e9b-99b9-6d3ee855ecf7")
 CDX_NS = uuid.UUID("ce6fdc54-4547-4142-b70f-3ed50cbd18f8")
 
 NATIVE = {
-    "OKVideoMac": ("OKVideoMac", "GPL-3.0-only"),
-    "OKVideoMacRelauncher": ("0.5.0", "GPL-3.0-only"),
+    "MacBox": ("MacBox", "GPL-3.0-only"),
+    "MacBoxRelauncher": ("0.5.0", "GPL-3.0-only"),
     "node": ("22.23.0", "MIT"),
     "libOKMPVBridge.dylib": ("0.3.41", "GPL-3.0-only"),
     "libOKQuickJS.dylib": ("2025-04-26", "GPL-3.0-only AND MIT"),
@@ -55,15 +55,15 @@ NATIVE = {
 LICENSE_REFS = {
     "LicenseRef-IJG": (
         "Independent JPEG Group notice",
-        REPO / "OKVideoMac/THIRD_PARTY_LICENSES/libjpeg-turbo-README.ijg",
+        REPO / "MacBox/THIRD_PARTY_LICENSES/libjpeg-turbo-README.ijg",
     ),
     "LicenseRef-Public-Domain": (
         "SQLite public-domain dedication",
-        REPO / "OKVideoMac/THIRD_PARTY_LICENSES/SQLite-Public-Domain.txt",
+        REPO / "MacBox/THIRD_PARTY_LICENSES/SQLite-Public-Domain.txt",
     ),
     "LicenseRef-Bouncy-Castle": (
         "Bouncy Castle license",
-        REPO / "OKVideoMac/THIRD_PARTY_LICENSES/Bouncy-Castle-MIT.txt",
+        REPO / "MacBox/THIRD_PARTY_LICENSES/Bouncy-Castle-MIT.txt",
     ),
 }
 
@@ -113,7 +113,7 @@ def native_inventory(app: Path) -> list[dict[str, str]]:
                 "version": version,
                 "license": license_id,
                 "path": relative,
-                "sha256": "" if relative == "Contents/MacOS/OKVideoMac" else sha256(path),
+                "sha256": "" if relative == "Contents/MacOS/MacBox" else sha256(path),
             }
         )
     if len(result) != 29:
@@ -149,7 +149,7 @@ def android_inventory(lock: Path, cache: Path, apk: Path) -> list[dict[str, str]
             "name": "AndroidDexBridge",
             "version": "0.3.14",
             "license": "GPL-3.0-only",
-            "purl": "pkg:generic/OKVideoMac-AndroidDexBridge@0.3.14",
+            "purl": "pkg:generic/MacBox-AndroidDexBridge@0.3.14",
             "artifact": "AndroidDexBridge-release.apk",
             "sha256": sha256(apk),
         },
@@ -227,8 +227,8 @@ def spdx(name: str, version: str, items: list[dict[str, str]], created: str, see
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": name,
-        "documentNamespace": f"https://okvideomac.invalid/spdx/{document_id}",
-        "creationInfo": {"created": created, "creators": ["Tool: OKVideoMac-generate-sbom"]},
+        "documentNamespace": f"https://macbox.invalid/spdx/{document_id}",
+        "creationInfo": {"created": created, "creators": ["Tool: MacBox-generate-sbom"]},
         "documentDescribes": [package["SPDXID"] for package in packages],
         "packages": packages,
         "relationships": relationships,
@@ -262,7 +262,7 @@ def cyclonedx(name: str, version: str, items: list[dict[str, str]], created: str
             licenses = [{"license": {"id": license_value}}]
         component = {
             "type": "library" if index > 1 else "application",
-            "bom-ref": item.get("purl") or f"urn:okvideomac:{safe_id(item['name'])}:{index}",
+            "bom-ref": item.get("purl") or f"urn:macbox:{safe_id(item['name'])}:{index}",
             "name": item["name"],
             "version": item["version"],
             "licenses": licenses,
@@ -271,9 +271,9 @@ def cyclonedx(name: str, version: str, items: list[dict[str, str]], created: str
         if item.get("purl"):
             component["purl"] = item["purl"]
         if item.get("path"):
-            component["properties"].append({"name": "okvideomac:bundle-path", "value": item["path"]})
+            component["properties"].append({"name": "macbox:bundle-path", "value": item["path"]})
         if item.get("artifact"):
-            component["properties"].append({"name": "okvideomac:artifact", "value": item["artifact"]})
+            component["properties"].append({"name": "macbox:artifact", "value": item["artifact"]})
         if item.get("sha256"):
             component["hashes"] = [{"alg": "SHA-256", "content": item["sha256"]}]
         components.append(component)
@@ -285,7 +285,7 @@ def cyclonedx(name: str, version: str, items: list[dict[str, str]], created: str
         "version": 1,
         "metadata": {
             "timestamp": created,
-            "tools": {"components": [{"type": "application", "name": "OKVideoMac-generate-sbom", "version": "1"}]},
+            "tools": {"components": [{"type": "application", "name": "MacBox-generate-sbom", "version": "1"}]},
             "component": {"type": "application", "name": name, "version": version},
         },
         "components": components,
@@ -313,14 +313,14 @@ def main() -> None:
         Path(args.gradle_cache).expanduser().resolve(),
         app / "Contents/Resources/AndroidDexBridge-release.apk",
     )
-    seed = f"OKVideoMac-{version}-{build}-" + hashlib.sha256(
+    seed = f"MacBox-{version}-{build}-" + hashlib.sha256(
         json.dumps([native, android], sort_keys=True).encode()
     ).hexdigest()
     documents = {
-        "OKVideoMac-macOS.spdx.json": spdx("OKVideoMac macOS", version, native, created, seed + "-mac-spdx"),
-        "OKVideoMac-macOS.cdx.json": cyclonedx("OKVideoMac macOS", version, native, created, seed + "-mac-cdx"),
-        "OKVideoMac-Android.spdx.json": spdx("OKVideoMac AndroidDexBridge", "0.3.14", android, created, seed + "-android-spdx"),
-        "OKVideoMac-Android.cdx.json": cyclonedx("OKVideoMac AndroidDexBridge", "0.3.14", android, created, seed + "-android-cdx"),
+        "MacBox-macOS.spdx.json": spdx("MacBox macOS", version, native, created, seed + "-mac-spdx"),
+        "MacBox-macOS.cdx.json": cyclonedx("MacBox macOS", version, native, created, seed + "-mac-cdx"),
+        "MacBox-Android.spdx.json": spdx("MacBox AndroidDexBridge", "0.3.14", android, created, seed + "-android-spdx"),
+        "MacBox-Android.cdx.json": cyclonedx("MacBox AndroidDexBridge", "0.3.14", android, created, seed + "-android-cdx"),
     }
     for filename, document in documents.items():
         write_json(output / filename, document)

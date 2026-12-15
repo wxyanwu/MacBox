@@ -1,0 +1,4036 @@
+import AppKit
+import Foundation
+import OKVideoCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PlayerView: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ObservedObject private var playerSnapshotState: PlayerSnapshotState
+    @State private var scrubPosition: Double?
+    @State private var controlsVisible = true
+    @State private var controlsHovering = false
+    @State private var hideControlsTask: Task<Void, Never>?
+    @State private var displayedVolume: Double?
+    @State private var pendingVolume: Double?
+    @State private var isVolumeEditing = false
+    @State private var isCompactVolumePresented = false
+    @State private var isLiveVolumeControlPresented = false
+    @State private var isLiveVolumeHovering = false
+    @State private var volumeCommandTask: Task<Void, Never>?
+    @State private var activeUtilityPanel: PlayerUtilityPanel?
+    @State private var inspectedPlayerEpisode: EpisodePresentation?
+    @State private var playerEpisodePageIndex = 0
+    @State private var isWindowFullScreen = false
+    @State private var isProgressHovering = false
+    @State private var progressHoverFraction: Double?
+    @State private var lastLiveChannelID: String?
+    @State private var holdsPreviousLiveFrame = false
+    @State private var playbackActivityOverlayVisible = false
+    @State private var playbackActivityOverlayShownAt: Date?
+    @State private var playbackActivityOverlayTask: Task<Void, Never>?
+    let onWindowChromeRestored: () -> Void
+
+    init(
+        playerSnapshotState: PlayerSnapshotState,
+        onWindowChromeRestored: @escaping () -> Void
+    ) {
+        self.playerSnapshotState = playerSnapshotState
+        self.onWindowChromeRestored = onWindowChromeRestored
+    }
+
+    private let speeds: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    private let utilityIconSize: CGFloat = 19
+    private let utilityButtonSize: CGFloat = 38
+
+    var body: some View {
+        GeometryReader { geometry in
+            let layout = PlayerOverlayLayout(viewportSize: geometry.size)
+        ZStack {
+            // fullDestroy intentionally leaves no embedded client between
+            // sessions. While the next client is being recreated, the normal
+            // playback status overlay already explains that transient state;
+            // stacking the permanent-unavailable placeholder underneath it
+            // makes both labels unreadable.
+            if PlayerUnavailablePlaceholderPolicy.shouldShow(
+                hasEmbeddedPlayer: state.embeddedPlayer != nil,
+                showsStatusOverlay: shouldShowStatusOverlay
+            ) {
+                unavailablePlayer
+            }
+
+            PlayerSurfaceInteractionView(
+                onMove: revealControls,
+                onDoubleClick: handleSurfaceDoubleClick
+            )
+
+            if controlsVisible {
+                Group {
+                    if state.isLivePlayback {
+                        liveControlReadabilityGradient
+                    } else {
+                        controlReadabilityGradient
+                    }
+                }
+                .transition(.opacity)
+            }
+
+            playbackStatusOverlay
+                .allowsHitTesting(
+                    state.hasHistoryPlaybackChoices
+                        || (isFailed && state.canRetryHistoryPlayback)
+                )
+
+            if state.isLivePlayback,
+               let notice = state.livePlaybackNotice {
+                VStack {
+                    Spacer()
+                    Text(notice)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.black.opacity(0.72), in: Capsule())
+                        .padding(.bottom, controlsVisible ? 92 : 28)
+                }
+                .transition(.opacity)
+                .allowsHitTesting(false)
+                .zIndex(45)
+            }
+
+            if state.isLivePlayback {
+                livePlayerOverlay
+                    .environment(\.colorScheme, .dark)
+            } else {
+                VStack(spacing: 0) {
+                    floatingHeader
+                    Spacer(minLength: 24)
+                    floatingControls(isCompact: layout.isCompact)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+                .opacity(controlsVisible ? 1 : 0)
+                .offset(y: controlsVisible ? 0 : 12)
+                .allowsHitTesting(controlsVisible)
+                .environment(\.colorScheme, .dark)
+            }
+
+            if !state.isLivePlayback,
+               controlsVisible,
+               let activeUtilityPanel {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 24)
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 24)
+                        utilityPanel(activeUtilityPanel, maximumSize: layout.panelMaximumSize)
+                    }
+                }
+                .padding(.trailing, 18)
+                .padding(.bottom, 82)
+                .transition(
+                    .opacity.combined(with: .move(edge: .bottom))
+                )
+                .zIndex(50)
+                .environment(\.colorScheme, .dark)
+            }
+
+            PlayerWindowConfigurator(
+                isLivePlayback: state.isLivePlayback,
+                controlsVisible: controlsVisible,
+                title: playbackDisplayTitle,
+                // Media changes are rendered inside the existing viewport.
+                // Do not resize or move the user's window when late metadata,
+                // a new episode, or a different route reports another ratio.
+                videoAspectRatio: nil,
+                onRestore: onWindowChromeRestored,
+                onFullScreenChange: { isWindowFullScreen = $0 }
+            )
+                .frame(width: 0, height: 0)
+        }
+        .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
+        .onAppear {
+            lastLiveChannelID = state.livePlaybackChannel?.id
+            revealControls()
+            updatePlaybackActivityOverlay(
+                isActive: hasTransientPlaybackActivity
+            )
+        }
+        .onDisappear {
+            hideControlsTask?.cancel()
+            volumeCommandTask?.cancel()
+            volumeCommandTask = nil
+            pendingVolume = nil
+            isLiveVolumeControlPresented = false
+            isCompactVolumePresented = false
+            isLiveVolumeHovering = false
+            activeUtilityPanel = nil
+            inspectedPlayerEpisode = nil
+            playbackActivityOverlayTask?.cancel()
+            playbackActivityOverlayTask = nil
+            playbackActivityOverlayVisible = false
+            playbackActivityOverlayShownAt = nil
+        }
+        .onChange(of: state.playerSnapshot.status) { _ in
+            revealControls()
+        }
+        .onChange(of: hasTransientPlaybackActivity) { isActive in
+            updatePlaybackActivityOverlay(isActive: isActive)
+        }
+        .onChange(of: state.livePlaybackChannel?.id) { channelID in
+            handleLiveChannelChange(channelID)
+        }
+        .onChange(of: activeUtilityPanel) { panel in
+            if panel != .episodes {
+                inspectedPlayerEpisode = nil
+            }
+            panel == nil ? scheduleControlsHide() : keepControlsVisible()
+        }
+        .onChange(of: isCompactVolumePresented) { presented in
+            presented ? keepControlsVisible() : scheduleControlsHide()
+        }
+        .onChange(of: state.currentPlayerEpisodeID) { _ in
+            inspectedPlayerEpisode = nil
+            if activeUtilityPanel == .episodes {
+                alignPlayerEpisodePageWithCurrentEpisode()
+            }
+        }
+        .onChange(of: state.playerEpisodePresentations.count) { _ in
+            if activeUtilityPanel == .episodes {
+                alignPlayerEpisodePageWithCurrentEpisode()
+            }
+        }
+        .onChange(of: state.shortcutPlayerEscapeRequest) { _ in
+            handleEscapeShortcut()
+        }
+        .animation(
+            .easeInOut(duration: 0.22),
+            value: controlsVisible
+        )
+    }
+
+    private var unavailablePlayer: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "play.slash")
+                .font(.system(size: 42))
+            Text(L10n.string("player.unavailable.title", fallback: "Built-in Player Unavailable"))
+                .font(.headline)
+            Text(L10n.string("player.unavailable.message", fallback: "Build and package libmpv 0.41.0 first."))
+                .foregroundColor(.secondary)
+        }
+        .foregroundColor(.white)
+    }
+
+    private var controlReadabilityGradient: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.52),
+                    Color.black.opacity(0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 96)
+
+            Spacer()
+
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0),
+                    Color.black.opacity(0.03),
+                    Color.black.opacity(0.14)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 160)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    private var liveControlReadabilityGradient: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0),
+                    Color.black.opacity(0.54)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 132)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    private var livePlayerOverlay: some View {
+        GeometryReader { geometry in
+            let metrics = LivePlayerOverlayMetrics(
+                viewportSize: geometry.size
+            )
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: metrics.minimumTopSpace)
+                    HStack(alignment: .bottom) {
+                        livePrimaryControls(metrics: metrics)
+                        Spacer(minLength: metrics.minimumControlSeparation)
+                        liveFullScreenButton(metrics: metrics)
+                    }
+                    .padding(.horizontal, metrics.outerHorizontalPadding)
+                    .padding(.bottom, metrics.outerBottomPadding)
+                }
+
+                liveChannelInfoCard
+                    .padding(.top, max(24, metrics.outerBottomPadding))
+                    .padding(.trailing, metrics.outerHorizontalPadding)
+            }
+        }
+        .opacity(controlsVisible ? 1 : 0)
+        .offset(y: controlsVisible ? 0 : 10)
+        .allowsHitTesting(controlsVisible)
+    }
+
+    private var liveChannelInfoCard: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(state.livePlaybackDisplayTitle)
+                    .font(.system(size: 22, weight: .bold))
+                    .lineLimit(1)
+
+                Text(liveStreamSummary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.68))
+                    .lineLimit(1)
+
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(L10n.string("player.now-playing", fallback: "Now Playing"))
+                        .foregroundColor(.white.opacity(0.72))
+                    Text(
+                        state.livePlaybackProgrammes.current?.title
+                            ?? L10n.string("player.live-program", fallback: "Live Program")
+                    )
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(L10n.string("player.up-next", fallback: "Up Next"))
+                        .foregroundColor(.white.opacity(0.72))
+                    Text(state.livePlaybackProgrammes.next?.title ?? "--")
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                }
+            }
+            .font(.system(size: 14))
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Image(systemName: "tv")
+                .font(.system(size: 22, weight: .medium))
+                .frame(width: 48, height: 48)
+                .overlay {
+                    Circle()
+                        .stroke(Color.white.opacity(0.64), lineWidth: 2.5)
+                }
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .frame(width: 430)
+        .background(Color.black.opacity(0.28))
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+        .onHover { inside in
+            controlsHovering = inside
+            inside ? keepControlsVisible() : scheduleControlsHide()
+        }
+    }
+
+    private func livePrimaryControls(
+        metrics: LivePlayerOverlayMetrics
+    ) -> some View {
+        HStack(alignment: .bottom, spacing: metrics.controlSpacing) {
+            liveBroadcastIndicator(metrics: metrics)
+
+            Button {
+                Task { await state.togglePlayPause() }
+            } label: {
+                Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                    .font(
+                        .system(
+                            size: metrics.primaryIconSize,
+                            weight: .semibold
+                        )
+                    )
+                    .frame(
+                        width: metrics.controlDiameter,
+                        height: metrics.controlDiameter
+                    )
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isPaused
+                    ? L10n.string("common.play", fallback: "Play")
+                    : L10n.string("common.pause", fallback: "Pause")
+            )
+            .help(
+                isPaused
+                    ? L10n.string("common.play", fallback: "Play")
+                    : L10n.string("common.pause", fallback: "Pause")
+            )
+            .modifier(PlayerControlHoverEffect())
+
+            liveVolumeControl(metrics: metrics)
+        }
+        .foregroundColor(.white.opacity(0.96))
+        .onHover { inside in
+            controlsHovering = inside
+            inside ? keepControlsVisible() : scheduleControlsHide()
+        }
+    }
+
+    private func liveBroadcastIndicator(
+        metrics: LivePlayerOverlayMetrics
+    ) -> some View {
+        ZStack {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(
+                    .system(
+                        size: metrics.liveIconSize,
+                        weight: .semibold
+                    )
+                )
+            Circle()
+                .fill(Color.red)
+                .frame(
+                    width: metrics.liveDotDiameter,
+                    height: metrics.liveDotDiameter
+                )
+        }
+        .frame(
+            width: metrics.controlDiameter,
+            height: metrics.controlDiameter
+        )
+        .contentShape(Circle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.string("player.live", fallback: "Live"))
+        .help(L10n.string("player.live", fallback: "Live"))
+    }
+
+    private func liveVolumeControl(
+        metrics: LivePlayerOverlayMetrics
+    ) -> some View {
+        VStack(spacing: metrics.volumePopoverSpacing) {
+            if isLiveVolumeControlPresented {
+                Slider(
+                    value: Binding(
+                        get: {
+                            displayedVolume ?? state.playerSnapshot.volume
+                        },
+                        set: enqueueLivePlayerVolume
+                    ),
+                    in: 0...100,
+                    onEditingChanged: { editing in
+                        isVolumeEditing = editing
+                        if editing {
+                            keepControlsVisible()
+                        } else {
+                            enqueueLivePlayerVolume(
+                                displayedVolume ?? state.playerSnapshot.volume
+                            )
+                            if !isLiveVolumeHovering {
+                                isLiveVolumeControlPresented = false
+                            }
+                            scheduleControlsHide()
+                        }
+                    }
+                )
+                .tint(.white)
+                .controlSize(.mini)
+                .frame(width: metrics.volumeSliderWidth)
+                .padding(.horizontal, metrics.volumePopoverHorizontalPadding)
+                .padding(.vertical, metrics.volumePopoverVerticalPadding)
+                .background(Color.black.opacity(0.42))
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.34), radius: 8, y: 3)
+                .transition(
+                    .opacity.combined(with: .move(edge: .bottom))
+                )
+            }
+
+            Button {
+                Task { await state.togglePlayerMute() }
+            } label: {
+                Image(
+                    systemName: state.playerSnapshot.isMuted
+                        ? "speaker.slash.fill"
+                        : "speaker.wave.2.fill"
+                )
+                .font(
+                    .system(
+                        size: metrics.secondaryIconSize,
+                        weight: .medium
+                    )
+                )
+                .frame(
+                    width: metrics.controlDiameter,
+                    height: metrics.controlDiameter
+                )
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                state.playerSnapshot.isMuted
+                    ? L10n.string("player.unmute", fallback: "Unmute")
+                    : L10n.string("player.mute-volume", fallback: "Mute and Volume")
+            )
+            .help(
+                state.playerSnapshot.isMuted
+                    ? L10n.string("player.unmute", fallback: "Unmute")
+                    : L10n.string("player.mute-volume", fallback: "Mute and Volume")
+            )
+            .modifier(PlayerControlHoverEffect())
+        }
+        .onHover { inside in
+            isLiveVolumeHovering = inside
+            if inside {
+                isLiveVolumeControlPresented = true
+            } else if !isVolumeEditing {
+                isLiveVolumeControlPresented = false
+            }
+        }
+        .animation(
+            .easeOut(duration: 0.16),
+            value: isLiveVolumeControlPresented
+        )
+        // Keep the permanent icon row fixed while the wider slider temporarily
+        // overflows above the speaker button.
+        .frame(width: metrics.controlDiameter, alignment: .bottom)
+    }
+
+    private func liveFullScreenButton(
+        metrics: LivePlayerOverlayMetrics
+    ) -> some View {
+        Button {
+            toggleFullScreen()
+        } label: {
+            Image(
+                systemName: isWindowFullScreen
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right"
+            )
+            .font(
+                .system(
+                    size: metrics.secondaryIconSize,
+                    weight: .medium
+                )
+            )
+            .frame(
+                width: metrics.controlDiameter,
+                height: metrics.controlDiameter
+            )
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            isWindowFullScreen
+                ? L10n.string("player.exit-full-screen", fallback: "Exit Full Screen")
+                : L10n.string("player.enter-full-screen", fallback: "Enter Full Screen")
+        )
+        .foregroundColor(.white.opacity(0.96))
+        .help(
+            isWindowFullScreen
+                ? L10n.string("player.exit-full-screen", fallback: "Exit Full Screen")
+                : L10n.string("player.enter-full-screen", fallback: "Enter Full Screen")
+        )
+        .modifier(PlayerControlHoverEffect())
+        .onHover { inside in
+            controlsHovering = inside
+            inside ? keepControlsVisible() : scheduleControlsHide()
+        }
+    }
+
+    private func enqueueLivePlayerVolume(_ volume: Double) {
+        if state.playerSnapshot.isMuted {
+            Task { @MainActor in
+                if state.playerSnapshot.isMuted {
+                    await state.togglePlayerMute()
+                }
+            }
+        }
+        enqueuePlayerVolume(volume)
+    }
+
+    private var playbackDisplayTitle: String {
+        let contentTitle = state.currentPlaybackContentTitle?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let episode = state.currentPlaybackEpisode else {
+            return contentTitle?.isEmpty == false
+                ? contentTitle!
+                : state.currentPlaybackTitle
+        }
+
+        let presentation = state.currentPlayerEpisodePresentation
+            ?? EpisodeNameParser.presentation(for: episode)
+        guard let contentTitle, !contentTitle.isEmpty else {
+            return presentation.displayName
+        }
+        if presentation.seasonNumber != nil
+            || presentation.episodeNumber != nil
+            || presentation.isSpecial {
+            return "\(contentTitle) · \(presentation.displayName)"
+        }
+        return contentTitle
+    }
+
+    private var liveStreamSummary: String {
+        guard let channel = state.livePlaybackChannel else {
+            return L10n.string("player.live", fallback: "Live")
+        }
+        let format = state.livePlaybackStream?.format?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        return [
+            format?.isEmpty == false ? format : nil,
+            channel.groupName,
+            L10n.string("player.stream-count", fallback: "%d streams", channel.streams.count)
+        ]
+        .compactMap { $0 }
+        .joined(separator: " · ")
+    }
+
+    private func episodePanelDisplayName(
+        _ presentation: EpisodePresentation
+    ) -> String {
+        if let number = presentation.episodeNumber {
+            return L10n.string("episode.number", fallback: "Episode %d", number)
+        }
+        return presentation.displayName
+    }
+
+    private var floatingHeader: some View {
+        ZStack {
+            Text(playbackDisplayTitle)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white.opacity(0.92))
+                .lineLimit(1)
+                .frame(maxWidth: 760)
+                .truncationMode(.tail)
+                .shadow(color: .black.opacity(0.82), radius: 4, y: 1)
+
+            HStack(spacing: 12) {
+                if state.playbackResolutionState != .playing,
+                   !shouldShowStatusOverlay {
+                    statusPill
+                        .layoutPriority(1)
+                }
+
+                Spacer(minLength: 24)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onHover { inside in
+            controlsHovering = inside
+            inside ? keepControlsVisible() : scheduleControlsHide()
+        }
+    }
+
+    private var statusPill: some View {
+        HStack(spacing: 7) {
+            if !isFailed {
+                AppActivityIndicator(size: .mini, tint: .white)
+            }
+            Text(state.playbackStageDescription)
+                .lineLimit(1)
+            Text("·")
+                .foregroundColor(.white.opacity(0.5))
+            Text(state.playerNetworkSpeedDescription)
+                .monospacedDigit()
+        }
+        .font(.caption)
+        .foregroundColor(.white.opacity(0.88))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(Color.black.opacity(0.20), in: Capsule())
+        .overlay {
+            Capsule().stroke(Color.white.opacity(0.06), lineWidth: 1)
+        }
+        .clipShape(Capsule())
+    }
+
+    @ViewBuilder
+    private var playbackStatusOverlay: some View {
+        if shouldShowStatusOverlay {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    if isFailed {
+                        Image(systemName: "exclamationmark.triangle")
+                    } else if !state.hasHistoryPlaybackChoices {
+                        AppActivityIndicator(size: .small, tint: .white)
+                            .accessibilityHidden(true)
+                    }
+                    Text(state.playbackStageDescription)
+                        .font(.headline)
+                    if !isFailed, state.playerSnapshot.networkSpeedBytesPerSecond > 0 {
+                        Text(state.playerNetworkSpeedDescription)
+                            .font(.body.monospacedDigit())
+                    }
+                }
+
+                if let attempt = state.currentPlaybackAttempt, !state.hasHistoryPlaybackChoices {
+                    Text([attempt.sourceName, attempt.parserName,
+                          attempt.number > 1 ? L10n.string("player.attempt-number", fallback: "Attempt %d", attempt.number) : nil]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.callout)
+                        .lineLimit(2)
+                        .foregroundColor(.white.opacity(0.85))
+                }
+
+                if isFailed, !state.hasHistoryPlaybackChoices, let message = state.playbackFailureSummary {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.66))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(5)
+                        .frame(maxWidth: 560)
+                }
+
+                if state.hasHistoryPlaybackChoices {
+                    Text(state.playbackFailureSummary ?? L10n.string("player.history.choose-recovery", fallback: "Choose the stream and episode to restore"))
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.72))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 620)
+
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(state.historyPlaybackChoices) { choice in
+                                Button {
+                                    state.chooseHistoryPlayback(choice.id)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(choice.title)
+                                            .font(.callout.weight(.semibold))
+                                            .lineLimit(1)
+                                        Text(choice.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: 620, maxHeight: 230)
+
+                    Button(L10n.string("player.history.cancel-recovery", fallback: "Cancel Restore")) {
+                        state.cancelHistoryPlaybackChoices()
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                if isFailed, state.canRetryHistoryPlayback {
+                    HStack(spacing: 10) {
+                        Button(L10n.string("common.retry", fallback: "Try Again")) {
+                            state.retryHistoryPlayback()
+                        }
+                        .buttonStyle(.borderedProminent)
+
+                        Button(L10n.string("player.return-history", fallback: "Return to History")) {
+                            state.returnToHistoryAfterPlaybackFailure()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .controlSize(.regular)
+                    .padding(.top, 2)
+                }
+
+                if isFailed,
+                   state.canOpenNodeConfigurationForPlaybackFailure {
+                    Button(L10n.string("player.open-cloud-authorization", fallback: "Open Cloud Authorization Settings")) {
+                        state.openNodeConfigurationForPlaybackFailure()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .padding(.top, 2)
+                }
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .background(Color.black.opacity(reduceTransparency || contrast == .increased ? 1 : 0.78),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: 600)
+            .transition(.opacity)
+        }
+    }
+
+    private func floatingControls(isCompact: Bool) -> some View {
+        VStack(spacing: 2) {
+            progressControls
+                .padding(.horizontal, 3)
+
+            if isCompact {
+                HStack(spacing: 8) {
+                    compactVolumeButton
+                    playbackTimeLabel
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    transportControls
+                    Spacer(minLength: 8)
+                    compactUtilityMenu
+                    fullScreenButton
+                }
+            } else {
+            ZStack {
+                HStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        volumeControls
+                        playbackTimeLabel
+                    }
+                    .frame(minWidth: 230, alignment: .leading)
+
+                    Spacer(minLength: 8)
+                    utilityControls
+                }
+
+                transportControls
+            }
+            }
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 2)
+        .padding(.top, 1)
+        .environment(\.colorScheme, .dark)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            controlsHovering = inside
+            inside ? keepControlsVisible() : scheduleControlsHide()
+        }
+    }
+
+    private var playbackTimeLabel: some View {
+        Text("\(formatTime(displayedPosition)) / \(formatTime(state.playerSnapshot.duration))")
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundColor(.white.opacity(0.94))
+            .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+    }
+
+    private var compactVolumeButton: some View {
+        Button {
+            isCompactVolumePresented.toggle()
+            keepControlsVisible()
+        } label: {
+            utilityMenuIcon(state.playerSnapshot.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.string("player.volume", fallback: "Volume"))
+        .popover(isPresented: $isCompactVolumePresented, arrowEdge: .top) {
+            volumeControls.padding(12).environment(\.colorScheme, .dark)
+        }
+    }
+
+    private var compactUtilityMenu: some View {
+        Menu {
+            compactPanelAction(.episodes, title: L10n.string("player.choose-episode", fallback: "Choose Episode"))
+            compactPanelAction(.audio, title: L10n.string("player.audio-tracks", fallback: "Audio Tracks"))
+            compactPanelAction(.subtitles, title: L10n.string("player.subtitles", fallback: "Subtitles"))
+            compactPanelAction(.settings, title: L10n.string("player.settings", fallback: "Playback Settings"))
+        } label: {
+            utilityMenuIcon("ellipsis.circle")
+        }
+        .playerUtilityMenuStyle()
+        .fixedSize()
+        .help(L10n.string("common.more", fallback: "More"))
+        .accessibilityLabel(L10n.string("common.more", fallback: "More"))
+    }
+
+    private func compactPanelAction(_ panel: PlayerUtilityPanel, title: String) -> some View {
+        Button(title) {
+            inspectedPlayerEpisode = nil
+            if panel == .episodes { alignPlayerEpisodePageWithCurrentEpisode() }
+            activeUtilityPanel = panel
+            keepControlsVisible()
+        }
+    }
+
+    private var progressControls: some View {
+        PlayerTimelineControl(
+            value: Binding(
+                get: { displayedPosition },
+                set: { scrubPosition = $0 }
+            ),
+            total: max(state.playerSnapshot.duration, 1),
+            bufferedPercent: state.playerSnapshot.bufferedPercent,
+            accentColor: playerAccentColor,
+            isEmphasized: isProgressHovering,
+            onEditingChanged: { editing in
+                if editing {
+                    keepControlsVisible()
+                } else {
+                    commitScrubPosition()
+                    scheduleControlsHide()
+                }
+            }
+        )
+        .disabled(!state.canSeekPlayback)
+        .frame(height: 12)
+        .shadow(
+            color: playerAccentColor.opacity(isProgressHovering ? 0.42 : 0),
+            radius: isProgressHovering ? 5 : 0
+        )
+        .animation(
+            .easeOut(duration: 0.16),
+            value: isProgressHovering
+        )
+        .contentShape(Rectangle().inset(by: -5))
+        .background {
+            ProgressHoverTrackingView { fraction in
+                progressHoverFraction = fraction
+                isProgressHovering = fraction != nil
+                if fraction != nil {
+                    keepControlsVisible()
+                } else {
+                    scheduleControlsHide()
+                }
+            }
+        }
+        .overlay {
+            GeometryReader { geometry in
+                if let fraction = progressHoverFraction,
+                   let time = PlayerProgressHoverPolicy.time(
+                       fraction: fraction,
+                       duration: state.playerSnapshot.duration
+                   ) {
+                    Text(formatTime(time))
+                        .font(
+                            .system(size: 11, weight: .semibold)
+                                .monospacedDigit()
+                        )
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .frame(height: 25)
+                        .background(Color.black.opacity(0.68))
+                        .background(.ultraThinMaterial)
+                        .clipShape(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(0.32), radius: 6, y: 2)
+                        .position(
+                            x: PlayerProgressHoverPolicy.tooltipCenterX(
+                                fraction: fraction,
+                                width: geometry.size.width,
+                                tooltipWidth: 58
+                            ),
+                            y: -13
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .animation(.easeOut(duration: 0.12), value: progressHoverFraction != nil)
+    }
+
+    private func commitScrubPosition() {
+        guard let position = scrubPosition else { return }
+        Task { @MainActor in
+            await state.commitPlayerScrub(to: position)
+            // Keep the thumb at the requested position until AppState has
+            // published its optimistic seek snapshot. Clearing it before the
+            // asynchronous seek caused the slider to fall back to a stale
+            // player position even though mpv had already moved the video.
+            if scrubPosition == position {
+                scrubPosition = nil
+            }
+        }
+    }
+
+    private var volumeControls: some View {
+        HStack(spacing: 7) {
+            playerIconButton(
+                systemImage: state.playerSnapshot.isMuted
+                    ? "speaker.slash.fill"
+                    : "speaker.wave.2.fill",
+                help: state.playerSnapshot.isMuted
+                    ? L10n.string("player.unmute", fallback: "Unmute")
+                    : L10n.string("player.mute", fallback: "Mute")
+            ) {
+                Task { await state.togglePlayerMute() }
+            }
+
+            Slider(
+                value: Binding(
+                    get: { displayedVolume ?? state.playerSnapshot.volume },
+                    set: enqueuePlayerVolume
+                ),
+                in: 0...100,
+                onEditingChanged: { editing in
+                    isVolumeEditing = editing
+                    if editing {
+                        keepControlsVisible()
+                    } else {
+                        enqueuePlayerVolume(
+                            displayedVolume ?? state.playerSnapshot.volume
+                        )
+                        scheduleControlsHide()
+                    }
+                }
+            )
+            .tint(.white)
+            .controlSize(.mini)
+            .frame(width: 76)
+        }
+    }
+
+    private func enqueuePlayerVolume(_ volume: Double) {
+        let clampedVolume = min(max(volume, 0), 100)
+        displayedVolume = clampedVolume
+        pendingVolume = clampedVolume
+        guard volumeCommandTask == nil else { return }
+        volumeCommandTask = Task { @MainActor in
+            await drainPendingVolumeChanges()
+        }
+    }
+
+    @MainActor
+    private func drainPendingVolumeChanges() async {
+        while !Task.isCancelled, let volume = pendingVolume {
+            pendingVolume = nil
+            await state.setPlayerVolume(volume)
+            do {
+                // About 16 updates per second remains visually continuous and
+                // prevents a drag from flooding libmpv's serial command queue.
+                try await Task.sleep(nanoseconds: 60_000_000)
+            } catch {
+                break
+            }
+        }
+        volumeCommandTask = nil
+        if !Task.isCancelled, pendingVolume != nil {
+            volumeCommandTask = Task { @MainActor in
+                await drainPendingVolumeChanges()
+            }
+        } else if !isVolumeEditing {
+            displayedVolume = nil
+        }
+    }
+
+    private var transportControls: some View {
+        HStack(spacing: 6) {
+            playerIconButton(
+                systemImage: "backward.end.fill",
+                help: L10n.string("player.previous-episode", fallback: "Previous Episode"),
+                disabled: !state.hasPreviousEpisode
+            ) {
+                Task { await state.playAdjacentEpisode(offset: -1) }
+            }
+
+            playerIconButton(
+                systemImage: "gobackward.10",
+                help: state.canSeekPlayback
+                    ? L10n.string("player.seek-back-10", fallback: "Back 10 Seconds")
+                    : L10n.string("player.seek-unavailable", fallback: "Seeking is unavailable for this stream"),
+                disabled: !state.canSeekPlayback
+            ) {
+                Task { await state.seek(by: -10) }
+            }
+
+            Button {
+                Task { await state.togglePlayPause() }
+            } label: {
+                Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 19, weight: .bold))
+                    .frame(width: 40, height: 40)
+                    .background(Color.white.opacity(0.96))
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+                    .modifier(PlayerControlHoverEffect())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(Color.black.opacity(0.86))
+            .help(
+                isPaused
+                    ? L10n.string("common.play", fallback: "Play")
+                    : L10n.string("common.pause", fallback: "Pause")
+            )
+
+            playerIconButton(
+                systemImage: "goforward.10",
+                help: state.canSeekPlayback
+                    ? L10n.string("player.seek-forward-10", fallback: "Forward 10 Seconds")
+                    : L10n.string("player.seek-unavailable", fallback: "Seeking is unavailable for this stream"),
+                disabled: !state.canSeekPlayback
+            ) {
+                Task { await state.seek(by: 10) }
+            }
+
+            playerIconButton(
+                systemImage: "forward.end.fill",
+                help: L10n.string("player.next-episode", fallback: "Next Episode"),
+                disabled: !state.hasNextEpisode
+            ) {
+                Task { await state.playAdjacentEpisode(offset: 1) }
+            }
+        }
+    }
+
+    private var utilityControls: some View {
+        HStack(spacing: 3) {
+            utilityPanelButton(
+                systemImage: "list.bullet",
+                panel: .episodes,
+                help: L10n.string("player.choose-episode", fallback: "Choose Episode")
+            )
+            utilityPanelButton(
+                systemImage: "waveform",
+                panel: .audio,
+                help: L10n.string("player.audio-tracks", fallback: "Audio Tracks")
+            )
+            utilityPanelButton(
+                systemImage: "captions.bubble",
+                panel: .subtitles,
+                help: state.playerSubtitlesEnabled
+                    ? L10n.string("player.subtitles.on", fallback: "Subtitles On")
+                    : L10n.string("player.subtitles.off", fallback: "Subtitles Off")
+            )
+            utilityPanelButton(
+                systemImage: "gearshape",
+                panel: .settings,
+                help: L10n.string("player.settings", fallback: "Playback Settings")
+            )
+
+            fullScreenButton
+        }
+    }
+
+    private var fullScreenButton: some View {
+            playerIconButton(
+                systemImage: isWindowFullScreen
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right",
+                help: isWindowFullScreen
+                    ? L10n.string("player.exit-full-screen", fallback: "Exit Full Screen")
+                    : L10n.string("player.enter-full-screen", fallback: "Enter Full Screen")
+            ) {
+                toggleFullScreen()
+            }
+    }
+
+    private func utilityPanelButton(
+        systemImage: String,
+        panel: PlayerUtilityPanel,
+        help: String
+    ) -> some View {
+        let isActive = activeUtilityPanel == panel
+        return Button {
+            if isActive || panel != .episodes {
+                inspectedPlayerEpisode = nil
+            }
+            if panel == .episodes, !isActive {
+                alignPlayerEpisodePageWithCurrentEpisode()
+            }
+            withAnimation(.easeInOut(duration: 0.16)) {
+                activeUtilityPanel = isActive ? nil : panel
+            }
+            keepControlsVisible()
+        } label: {
+            Image(systemName: systemImage)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: utilityIconSize, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(isActive ? 1 : 0.96))
+                .frame(width: utilityButtonSize, height: utilityButtonSize)
+                .contentShape(Rectangle())
+                .modifier(PlayerControlHoverEffect())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    @ViewBuilder
+    private func utilityPanel(_ panel: PlayerUtilityPanel, maximumSize: CGSize) -> some View {
+        switch panel {
+        case .episodes:
+            episodePanel(maximumSize: maximumSize)
+        case .audio:
+            audioTrackPanel(maximumSize: maximumSize)
+        case .subtitles:
+            subtitlePanel(maximumSize: maximumSize)
+        case .settings:
+            playbackSettingsPanel(maximumSize: maximumSize)
+        }
+    }
+
+    private func episodePanel(maximumSize: CGSize) -> some View {
+        let presentations = state.playerEpisodePresentations
+        let pageCount = PlayerEpisodePagePolicy.pageCount(
+            episodeCount: presentations.count
+        )
+        let safePageIndex = PlayerEpisodePagePolicy.clampedPageIndex(
+            playerEpisodePageIndex,
+            episodeCount: presentations.count
+        )
+        let pagePresentations = PlayerEpisodePagePolicy.page(
+            presentations,
+            pageIndex: safePageIndex
+        )
+        return playerPanel(width: 500, maximumSize: maximumSize) {
+            VStack(alignment: .leading, spacing: 12) {
+                panelHeader(
+                    title: L10n.string("player.episodes", fallback: "Episodes"),
+                    detail: L10n.string("player.episode-count", fallback: "%d episodes", state.playerEpisodes.count)
+                )
+
+                if state.isPlayerEpisodeListPreparing {
+                    HStack(spacing: 9) {
+                        AppActivityIndicator(size: .small, tint: .white)
+                        Text(L10n.string("player.organizing-episodes", fallback: "Organizing episodes…"))
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.62))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 74)
+                } else if presentations.isEmpty {
+                    panelEmptyState(L10n.string("player.no-episodes", fallback: "No Episodes"))
+                } else {
+                    if pageCount > 1 {
+                        playerEpisodePageControls(
+                            presentations: presentations,
+                            pageCount: pageCount,
+                            selectedPageIndex: safePageIndex
+                        )
+                    }
+
+                    PlayerEpisodeGrid(
+                        presentations: pagePresentations,
+                        selectedEpisodeID: state.currentPlayerEpisodeID,
+                        accentColor: playerAccentColor,
+                        displayName: episodePanelDisplayName,
+                        onPlay: { presentation in
+                            inspectedPlayerEpisode = nil
+                            activeUtilityPanel = nil
+                            Task {
+                                await state.playPlayerEpisode(
+                                    presentation.episode
+                                )
+                            }
+                        },
+                        onInspect: { presentation in
+                            inspectedPlayerEpisode = presentation
+                        }
+                    )
+                    .equatable()
+                    .frame(
+                        height: PlayerEpisodePanelLayoutPolicy.gridHeight(
+                            episodeCount: pagePresentations.count,
+                            showsInspector: inspectedPlayerEpisode != nil
+                        )
+                    )
+
+                    if let inspectedPlayerEpisode {
+                        PlayerEpisodeOriginalNameInspector(
+                            originalName: inspectedPlayerEpisode.originalName,
+                            onClose: { self.inspectedPlayerEpisode = nil }
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+            }
+        }
+    }
+
+    private func playerEpisodePageControls(
+        presentations: [EpisodePresentation],
+        pageCount: Int,
+        selectedPageIndex: Int
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(L10n.string("detail.episode-range", fallback: "Episode Range"))
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.58))
+
+            Picker(
+                L10n.string("detail.episode-range", fallback: "Episode Range"),
+                selection: $playerEpisodePageIndex
+            ) {
+                ForEach(0..<pageCount, id: \.self) { pageIndex in
+                    Text(
+                        PlayerEpisodePagePolicy.title(
+                            presentations: presentations,
+                            pageIndex: pageIndex
+                        )
+                    )
+                    .tag(pageIndex)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(maxWidth: 190)
+
+            Button {
+                inspectedPlayerEpisode = nil
+                playerEpisodePageIndex = max(0, selectedPageIndex - 1)
+            } label: {
+                Image(systemName: "chevron.left")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(selectedPageIndex == 0)
+
+            Button {
+                inspectedPlayerEpisode = nil
+                playerEpisodePageIndex = min(
+                    pageCount - 1,
+                    selectedPageIndex + 1
+                )
+            } label: {
+                Image(systemName: "chevron.right")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(selectedPageIndex >= pageCount - 1)
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func alignPlayerEpisodePageWithCurrentEpisode() {
+        playerEpisodePageIndex = PlayerEpisodePagePolicy.pageIndex(
+            presentations: state.playerEpisodePresentations,
+            selectedEpisodeID: state.currentPlayerEpisodeID
+        )
+    }
+
+    private func audioTrackPanel(maximumSize: CGSize) -> some View {
+        let tracks = state.playerSnapshot.tracks.filter { $0.type == .audio }
+        return playerPanel(width: 340, maximumSize: maximumSize) {
+            VStack(alignment: .leading, spacing: 10) {
+                panelHeader(
+                    title: L10n.string("player.audio-tracks", fallback: "Audio Tracks"),
+                    detail: L10n.string("player.track-count", fallback: "%d tracks", tracks.count)
+                )
+                if tracks.isEmpty {
+                    panelEmptyState(L10n.string("player.no-audio-tracks", fallback: "No Audio Tracks"))
+                } else {
+                    ScrollView {
+                        VStack(spacing: 5) {
+                            ForEach(tracks) { track in
+                                panelSelectionButton(
+                                    title: trackLabel(track),
+                                    selected: track.isSelected
+                                ) {
+                                    Task { await state.selectPlayerTrack(track) }
+                                }
+                            }
+                        }
+                    }
+                    .frame(
+                        height: min(
+                            min(260, max(44, maximumSize.height - 110)),
+                            max(44, CGFloat(tracks.count) * 39)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private func subtitlePanel(maximumSize: CGSize) -> some View {
+        let tracks = state.playerSnapshot.tracks.filter {
+            $0.type == .subtitle
+        }
+        return playerPanel(width: 360, maximumSize: maximumSize) {
+            Group {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        panelHeader(
+                            title: L10n.string("player.subtitles", fallback: "Subtitles"),
+                            detail: L10n.string("player.track-count", fallback: "%d tracks", tracks.count)
+                        )
+                        Spacer()
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { state.playerSubtitlesEnabled },
+                                set: { enabled in
+                                    guard enabled != state.playerSubtitlesEnabled else {
+                                        return
+                                    }
+                                    Task { await state.togglePlayerSubtitles() }
+                                }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(tracks.isEmpty)
+                    }
+
+                    if tracks.isEmpty {
+                        panelEmptyState(L10n.string("player.no-embedded-subtitles", fallback: "No Embedded Subtitles"))
+                    } else {
+                        VStack(spacing: 5) {
+                            ForEach(tracks) { track in
+                                panelSelectionButton(
+                                    title: trackLabel(track),
+                                    selected: state.selectedPlayerSubtitleTrackID
+                                        == track.id
+                                ) {
+                                    Task { await state.selectPlayerTrack(track) }
+                                }
+                            }
+                        }
+                    }
+
+                    panelDivider
+                    Text(L10n.string("player.subtitle-settings", fallback: "Subtitle Settings"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.white.opacity(0.58))
+                    panelStepperRow(
+                        title: L10n.string("player.subtitle-size", fallback: "Size"),
+                        value: "\(Int(state.playerSubtitleScale * 100))%",
+                        decrease: {
+                            Task { await state.adjustPlayerSubtitleScale(by: -0.1) }
+                        },
+                        increase: {
+                            Task { await state.adjustPlayerSubtitleScale(by: 0.1) }
+                        }
+                    )
+                    panelStepperRow(
+                        title: L10n.string("player.subtitle-position", fallback: "Position"),
+                        value: "\(Int(state.playerSubtitlePosition))",
+                        decrease: {
+                            Task { await state.adjustPlayerSubtitlePosition(by: -5) }
+                        },
+                        increase: {
+                            Task { await state.adjustPlayerSubtitlePosition(by: 5) }
+                        }
+                    )
+                    panelStepperRow(
+                        title: L10n.string("player.subtitle-outline", fallback: "Outline"),
+                        value: String(format: "%.1f", state.playerSubtitleBorderSize),
+                        decrease: {
+                            Task { await state.adjustPlayerSubtitleBorderSize(by: -0.5) }
+                        },
+                        increase: {
+                            Task { await state.adjustPlayerSubtitleBorderSize(by: 0.5) }
+                        }
+                    )
+                    panelStepperRow(
+                        title: L10n.string("player.delay", fallback: "Delay"),
+                        value: L10n.string("player.seconds", fallback: "%.1f sec", state.playerSubtitleDelay),
+                        decrease: {
+                            Task { await state.adjustPlayerSubtitleDelay(by: -0.5) }
+                        },
+                        increase: {
+                            Task { await state.adjustPlayerSubtitleDelay(by: 0.5) }
+                        }
+                    )
+
+                    panelDivider
+                    HStack(spacing: 8) {
+                        panelActionButton(L10n.string("common.restore-default", fallback: "Restore Defaults")) {
+                            Task { await state.resetPlayerSubtitleSettings() }
+                        }
+                        panelActionButton(L10n.string("player.load-external-subtitles", fallback: "Load External Subtitles…")) {
+                            chooseSubtitle()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func playbackSettingsPanel(maximumSize: CGSize) -> some View {
+        playerPanel(width: 420, maximumSize: maximumSize) {
+            Group {
+                VStack(alignment: .leading, spacing: 12) {
+                    panelHeader(title: L10n.string("player.settings", fallback: "Playback Settings"), detail: nil)
+
+                    HStack {
+                        Text(L10n.string("player.autoplay-next", fallback: "Autoplay Next Episode"))
+                        Spacer()
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { state.autoPlayNextEpisode },
+                                set: { enabled in
+                                    Task {
+                                        await state.setAutoPlayNextEpisode(enabled)
+                                    }
+                                }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("player.autoplay-next", fallback: "Autoplay Next Episode"))
+                        .controlSize(.small)
+                    }
+
+                    panelDivider
+                    HStack {
+                        Text(L10n.string("player.ads.filter", fallback: "Skip marked HLS ads"))
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { state.adFilteringEnabled },
+                            set: { enabled in
+                                Task { await state.setAdFilteringEnabled(enabled) }
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("player.ads.filter", fallback: "Skip marked HLS ads"))
+                        .controlSize(.small)
+                    }
+
+                    if state.currentPlaybackEpisode != nil, !state.isLivePlayback {
+                        panelDivider
+                        EpisodeSkipControls(
+                            settings: state.episodeSkipSettings,
+                            snapshot: state.playerSnapshot
+                        ) { intro, outro in
+                            Task { await state.setEpisodeSkipSeconds(intro: intro, outroRemaining: outro) }
+                        }
+                        .disabled(!state.canSeekPlayback)
+                        panelDivider
+                    }
+
+                    if state.playbackQualities.count > 1 {
+                        panelOptionGrid(
+                            title: L10n.string("player.quality", fallback: "Quality"),
+                            values: state.playbackQualities.map { $0.name },
+                            selected: state.selectedPlaybackQualityName
+                        ) { selectedName in
+                            guard let quality = state.playbackQualities.first(
+                                where: { $0.name == selectedName }
+                            ) else { return }
+                            Task { await state.switchPlaybackQuality(quality) }
+                        }
+                    }
+
+                    panelDivider
+                    panelOptionGrid(
+                        title: L10n.string("player.speed", fallback: "Playback Speed"),
+                        values: speeds.map(formatPlaybackSpeed),
+                        selected: formatPlaybackSpeed(state.playerSnapshot.speed)
+                    ) { selectedSpeed in
+                        guard let index = speeds.map(formatPlaybackSpeed)
+                            .firstIndex(of: selectedSpeed) else { return }
+                        Task { await state.setPlayerSpeed(speeds[index]) }
+                    }
+
+                    panelOptionGrid(
+                        title: L10n.string("player.aspect-ratio", fallback: "Aspect Ratio"),
+                        values: ["automatic", "16:9", "4:3", "2.35:1"],
+                        selected: state.playerAspectRatio ?? "automatic",
+                        displayTitle: { value in
+                            value == "automatic"
+                                ? L10n.string("common.automatic", fallback: "Automatic")
+                                : value
+                        }
+                    ) { ratio in
+                        Task {
+                            await state.setPlayerAspectRatio(
+                                ratio == "automatic" ? nil : ratio
+                            )
+                        }
+                    }
+
+                    HStack {
+                        Text(L10n.string("player.hardware-decoding", fallback: "Hardware Decoding"))
+                        Spacer()
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { state.playerHardwareDecoding },
+                                set: { _ in
+                                    Task { await state.togglePlayerHardwareDecoding() }
+                                }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("player.hardware-decoding", fallback: "Hardware Decoding"))
+                        .controlSize(.small)
+                    }
+
+                    panelStepperRow(
+                        title: L10n.string("player.audio-delay", fallback: "Audio Delay"),
+                        value: L10n.string("player.seconds", fallback: "%.1f sec", state.playerAudioDelay),
+                        decrease: {
+                            Task { await state.adjustPlayerAudioDelay(by: -0.1) }
+                        },
+                        increase: {
+                            Task { await state.adjustPlayerAudioDelay(by: 0.1) }
+                        }
+                    )
+
+                    panelDivider
+                    Button(action: chooseScreenshotLocation) {
+                        Label(L10n.string("player.save-screenshot.compact", fallback: "Screenshot"),
+                              systemImage: "camera")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func playerPanel<Content: View>(
+        width: CGFloat,
+        maximumSize: CGSize,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Spacer()
+                Button {
+                    activeUtilityPanel = nil
+                    scheduleControlsHide()
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.string("common.close", fallback: "Close"))
+                .accessibilityLabel(L10n.string("common.close", fallback: "Close"))
+            }
+            PlayerUtilityPanelContent(maximumHeight: max(1, maximumSize.height - 64)) {
+                content()
+            }
+        }
+            .padding(14)
+            .frame(width: min(width, maximumSize.width))
+            .background {
+                ZStack {
+                    if reduceTransparency || contrast == .increased {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(nsColor: .windowBackgroundColor))
+                    } else {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(.regularMaterial)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color.black.opacity(0.48))
+                    }
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(0.07), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+            .environment(\.colorScheme, .dark)
+            .onHover { inside in
+                controlsHovering = inside
+                inside ? keepControlsVisible() : scheduleControlsHide()
+            }
+    }
+
+    private func panelHeader(title: String, detail: String?) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+            if let detail {
+                Text("· \(detail)")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.58))
+            }
+        }
+        .foregroundColor(.white.opacity(0.92))
+    }
+
+    private func panelEmptyState(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13))
+            .foregroundColor(.white.opacity(0.54))
+            .frame(maxWidth: .infinity, minHeight: 56)
+    }
+
+    private func panelSelectionButton(
+        title: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: selected ? "checkmark" : "circle")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(
+                        selected ? playerAccentColor : .white.opacity(0.22)
+                    )
+                    .frame(width: 14)
+                Text(title)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13))
+            .foregroundColor(.white.opacity(selected ? 0.96 : 0.78))
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(
+                selected ? Color.white.opacity(0.075) : .clear,
+                in: RoundedRectangle(cornerRadius: 7)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var panelDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 1)
+    }
+
+    private func panelStepperRow(
+        title: String,
+        value: String,
+        decrease: @escaping () -> Void,
+        increase: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .foregroundColor(.white.opacity(0.76))
+            Spacer()
+            Text(value)
+                .foregroundColor(.white.opacity(0.56))
+                .monospacedDigit()
+            panelIconAction("minus", action: decrease)
+            panelIconAction("plus", action: increase)
+        }
+        .font(.system(size: 13))
+    }
+
+    private func panelIconAction(
+        _ systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.caption.bold())
+                .frame(width: 28, height: 26)
+                .background(
+                    Color.white.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(.white.opacity(0.82))
+    }
+
+    private func panelActionButton(
+        _ title: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.white.opacity(0.82))
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(
+                    Color.white.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 7)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func panelOptionGrid(
+        title: String,
+        values: [String],
+        selected: String?,
+        displayTitle: @escaping (String) -> String = { $0 },
+        action: @escaping (String) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.white.opacity(0.58))
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 66), spacing: 6)],
+                spacing: 6
+            ) {
+                ForEach(values, id: \.self) { value in
+                    let isSelected = selected == value
+                    Button(displayTitle(value)) { action(value) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(isSelected ? 1 : 0.76))
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background(
+                            isSelected
+                                ? playerAccentColor.opacity(0.46)
+                                : Color.white.opacity(0.055),
+                            in: RoundedRectangle(cornerRadius: 6)
+                        )
+                }
+            }
+        }
+    }
+
+    private var episodeMenu: some View {
+        Menu {
+            if state.playerEpisodes.isEmpty {
+                Text(L10n.string("player.no-episodes", fallback: "No Episodes"))
+            } else {
+                ForEach(state.playerEpisodes) { episode in
+                    Button {
+                        Task { await state.playPlayerEpisode(episode) }
+                    } label: {
+                        if episode.id == state.currentPlayerEpisodeID {
+                            Label(episode.name, systemImage: "checkmark")
+                        } else {
+                            Text(episode.name)
+                        }
+                    }
+                    .disabled(episode.id == state.currentPlayerEpisodeID)
+                }
+            }
+        } label: {
+            utilityMenuIcon("list.bullet")
+        }
+        .playerUtilityMenuStyle()
+        .fixedSize()
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+        .help(L10n.string("player.choose-episode", fallback: "Choose Episode"))
+    }
+
+    private func playerIconButton(
+        systemImage: String,
+        help: String,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: utilityIconSize, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: utilityButtonSize, height: utilityButtonSize)
+                .contentShape(Circle())
+                .modifier(PlayerControlHoverEffect(enabled: !disabled))
+        }
+        .buttonStyle(.plain)
+        .opacity(disabled ? 0.30 : 1)
+        .disabled(disabled)
+        .help(help)
+    }
+
+    private func utilityMenuIcon(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: utilityIconSize, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .frame(width: utilityButtonSize, height: utilityButtonSize)
+            .contentShape(Rectangle())
+            .modifier(PlayerControlHoverEffect())
+    }
+
+    private var isFailed: Bool {
+        if state.isLivePlayback,
+           state.isRecoveringLivePlayback || state.hasExhaustedLivePlayback {
+            return false
+        }
+        if case .failed = state.playerSnapshot.status {
+            return true
+        }
+        return state.playbackResolutionState == .failed
+            || state.playbackResolutionState == .exhausted
+    }
+
+    private var shouldShowStatusOverlay: Bool {
+        if isFailed {
+            return true
+        }
+        if LiveSwitchLoadingIndicatorPolicy.shouldKeepPreviousFrameClean(
+            isLivePlayback: state.isLivePlayback,
+            holdsPreviousFrame: holdsPreviousLiveFrame,
+            status: state.playerSnapshot.status
+        ) {
+            return false
+        }
+        switch state.playbackResolutionState {
+        case .restoringHistory, .resolving, .validating, .loading, .retrying:
+            return true
+        case .idle, .playing, .exhausted, .failed:
+            break
+        }
+        switch state.playerSnapshot.status {
+        case .loading:
+            return true
+        default:
+            return playbackActivityOverlayVisible
+        }
+    }
+
+    private var hasTransientPlaybackActivity: Bool {
+        PlayerActivityOverlayPolicy.isActive(
+            snapshot: state.playerSnapshot
+        )
+    }
+
+    private func updatePlaybackActivityOverlay(isActive: Bool) {
+        playbackActivityOverlayTask?.cancel()
+        playbackActivityOverlayTask = nil
+
+        if isActive {
+            guard !playbackActivityOverlayVisible else { return }
+            playbackActivityOverlayTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(
+                        nanoseconds: PlayerActivityOverlayPolicy
+                            .presentationDelayNanoseconds
+                    )
+                    try Task.checkCancellation()
+                    guard hasTransientPlaybackActivity else { return }
+                    playbackActivityOverlayVisible = true
+                    playbackActivityOverlayShownAt = Date()
+                } catch {
+                    return
+                }
+            }
+            return
+        }
+
+        guard playbackActivityOverlayVisible else {
+            playbackActivityOverlayShownAt = nil
+            return
+        }
+        let elapsed = playbackActivityOverlayShownAt.map {
+            Date().timeIntervalSince($0)
+        } ?? PlayerActivityOverlayPolicy.minimumVisibleDuration
+        let remaining = max(
+            0,
+            PlayerActivityOverlayPolicy.minimumVisibleDuration - elapsed
+        )
+        playbackActivityOverlayTask = Task { @MainActor in
+            do {
+                if remaining > 0 {
+                    try await Task.sleep(
+                        nanoseconds: UInt64(remaining * 1_000_000_000)
+                    )
+                }
+                try Task.checkCancellation()
+                guard !hasTransientPlaybackActivity else { return }
+                playbackActivityOverlayVisible = false
+                playbackActivityOverlayShownAt = nil
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func handleLiveChannelChange(_ channelID: String?) {
+        defer { lastLiveChannelID = channelID }
+        guard state.isLivePlayback,
+              let previousChannelID = lastLiveChannelID,
+              let channelID,
+              previousChannelID != channelID else {
+            return
+        }
+        // libmpv keeps the previous frame while replacing a live stream. Do
+        // not cover that useful frame with a loading spinner. This remains in
+        // effect for later buffering in the same live session as well, so the
+        // picture behaves like a television freeze-frame until rendering
+        // resumes. Failures are still surfaced by `isFailed` above.
+        holdsPreviousLiveFrame = true
+    }
+
+    private var displayedPosition: Double {
+        min(
+            max(scrubPosition ?? state.playerSnapshot.position, 0),
+            max(state.playerSnapshot.duration, 1)
+        )
+    }
+
+    private var isPaused: Bool {
+        if case .paused = state.playerSnapshot.status {
+            return true
+        }
+        return false
+    }
+
+    private var shouldAutoHideControls: Bool {
+        PlayerControlVisibilityPolicy.shouldAutoHide(
+            isLivePlayback: state.isLivePlayback,
+            controlsHovering: controlsHovering,
+            isFailed: isFailed,
+            keepsControlsVisible: activeUtilityPanel != nil || isCompactVolumePresented || isVolumeEditing || scrubPosition != nil,
+            isPlaying: {
+                if case .playing = state.playerSnapshot.status { return true }
+                return false
+            }()
+        )
+    }
+
+    private func revealControls() {
+        hideControlsTask?.cancel()
+        if !controlsVisible {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                controlsVisible = true
+            }
+        }
+        scheduleControlsHide()
+    }
+
+    private func keepControlsVisible() {
+        hideControlsTask?.cancel()
+        if !controlsVisible {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                controlsVisible = true
+            }
+        }
+        if state.isLivePlayback {
+            scheduleControlsHide()
+        }
+    }
+
+    private func scheduleControlsHide() {
+        hideControlsTask?.cancel()
+        guard shouldAutoHideControls else { return }
+        hideControlsTask = Task {
+            do {
+                try await Task.sleep(nanoseconds: 2_500_000_000)
+                try Task.checkCancellation()
+                await MainActor.run {
+                    guard shouldAutoHideControls else { return }
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        controlsVisible = false
+                        activeUtilityPanel = nil
+                    }
+                    NSCursor.setHiddenUntilMouseMoves(true)
+                }
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func toggleFullScreen() {
+        state.togglePlayerFullScreen()
+    }
+
+    private func handleSurfaceDoubleClick() {
+        if activeUtilityPanel != nil {
+            inspectedPlayerEpisode = nil
+            activeUtilityPanel = nil
+        }
+        toggleFullScreen()
+    }
+
+    private func handleEscapeShortcut() {
+        if activeUtilityPanel != nil {
+            inspectedPlayerEpisode = nil
+            activeUtilityPanel = nil
+            return
+        }
+        if isWindowFullScreen {
+            toggleFullScreen()
+        }
+    }
+
+    private func trackMenu(
+        systemImage: String,
+        title: String,
+        type: MediaTrackType,
+        emptyMessage: String
+    ) -> some View {
+        let tracks = state.playerSnapshot.tracks.filter { $0.type == type }
+        return Menu {
+            if tracks.isEmpty {
+                Text(emptyMessage)
+            } else {
+                ForEach(tracks) { track in
+                    Button {
+                        Task { await state.selectPlayerTrack(track) }
+                    } label: {
+                        if track.isSelected {
+                            Label(trackLabel(track), systemImage: "checkmark")
+                        } else {
+                            Text(trackLabel(track))
+                        }
+                    }
+                }
+            }
+            if type == .subtitle {
+                Divider()
+                Button(L10n.string("player.load-external-subtitles", fallback: "Load External Subtitles…")) {
+                    chooseSubtitle()
+                }
+            }
+        } label: {
+            utilityMenuIcon(systemImage)
+        }
+        .playerUtilityMenuStyle()
+        .fixedSize()
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+        .help(title)
+    }
+
+    private var subtitleMenu: some View {
+        let tracks = state.playerSnapshot.tracks.filter {
+            $0.type == .subtitle
+        }
+        return Menu {
+            Toggle(
+                L10n.string("player.show-subtitles", fallback: "Show Subtitles"),
+                isOn: Binding(
+                    get: { state.playerSubtitlesEnabled },
+                    set: { enabled in
+                        guard enabled != state.playerSubtitlesEnabled else { return }
+                        Task { await state.togglePlayerSubtitles() }
+                    }
+                )
+            )
+            .disabled(tracks.isEmpty)
+
+            Divider()
+            if tracks.isEmpty {
+                Text(L10n.string("player.no-embedded-subtitles", fallback: "No Embedded Subtitles"))
+            } else {
+                ForEach(tracks) { track in
+                    Toggle(
+                        trackLabel(track),
+                        isOn: Binding(
+                            get: {
+                                state.selectedPlayerSubtitleTrackID == track.id
+                            },
+                            set: { selected in
+                                if selected {
+                                    Task { await state.selectPlayerTrack(track) }
+                                } else if state.playerSubtitlesEnabled,
+                                          track.isSelected {
+                                    Task { await state.togglePlayerSubtitles() }
+                                }
+                            }
+                        )
+                    )
+                    .help(
+                        state.selectedPlayerSubtitleTrackID == track.id
+                            ? L10n.string("player.subtitle.current", fallback: "Current Subtitle")
+                            : L10n.string("player.subtitle.choose", fallback: "Choose This Subtitle")
+                    )
+                }
+            }
+
+            Divider()
+            Menu(L10n.string("player.subtitle-settings", fallback: "Subtitle Settings")) {
+                Menu(L10n.string("player.subtitle-size-value", fallback: "Size · %d%%", Int(state.playerSubtitleScale * 100))) {
+                    Button(L10n.string("player.subtitle-smaller", fallback: "Decrease 10%")) {
+                        Task { await state.adjustPlayerSubtitleScale(by: -0.1) }
+                    }
+                    Button(L10n.string("player.subtitle-larger", fallback: "Increase 10%")) {
+                        Task { await state.adjustPlayerSubtitleScale(by: 0.1) }
+                    }
+                }
+                Menu(L10n.string("player.subtitle-position-value", fallback: "Position · %d", Int(state.playerSubtitlePosition))) {
+                    Button(L10n.string("player.subtitle-move-up", fallback: "Move Up")) {
+                        Task { await state.adjustPlayerSubtitlePosition(by: -5) }
+                    }
+                    Button(L10n.string("player.subtitle-move-down", fallback: "Move Down")) {
+                        Task { await state.adjustPlayerSubtitlePosition(by: 5) }
+                    }
+                }
+                Menu(L10n.string("player.subtitle-outline-value", fallback: "Outline · %.1f", state.playerSubtitleBorderSize)) {
+                    Button(L10n.string("player.subtitle-outline-decrease", fallback: "Decrease Outline")) {
+                        Task { await state.adjustPlayerSubtitleBorderSize(by: -0.5) }
+                    }
+                    Button(L10n.string("player.subtitle-outline-increase", fallback: "Increase Outline")) {
+                        Task { await state.adjustPlayerSubtitleBorderSize(by: 0.5) }
+                    }
+                }
+                Menu(L10n.string("player.subtitle-delay-value", fallback: "Delay · %.1f sec", state.playerSubtitleDelay)) {
+                    Button(L10n.string("player.subtitle-earlier", fallback: "Subtitles 0.5 Seconds Earlier")) {
+                        Task { await state.adjustPlayerSubtitleDelay(by: -0.5) }
+                    }
+                    Button(L10n.string("player.subtitle-later", fallback: "Subtitles 0.5 Seconds Later")) {
+                        Task { await state.adjustPlayerSubtitleDelay(by: 0.5) }
+                    }
+                }
+                Divider()
+                Button(L10n.string("player.subtitle-restore-defaults", fallback: "Restore Default Subtitle Settings")) {
+                    Task { await state.resetPlayerSubtitleSettings() }
+                }
+            }
+            Button(L10n.string("player.load-external-subtitles", fallback: "Load External Subtitles…")) {
+                chooseSubtitle()
+            }
+        } label: {
+            utilityMenuIcon("captions.bubble")
+        }
+        .playerUtilityMenuStyle()
+        .fixedSize()
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+        .help(
+            state.playerSubtitlesEnabled
+                ? L10n.string("player.subtitles.on", fallback: "Subtitles On")
+                : L10n.string("player.subtitles.off", fallback: "Subtitles Off")
+        )
+    }
+
+    private var playbackOptionsMenu: some View {
+        Menu {
+            Toggle(
+                L10n.string("player.autoplay-next", fallback: "Autoplay Next Episode"),
+                isOn: Binding(
+                    get: { state.autoPlayNextEpisode },
+                    set: { enabled in
+                        Task { await state.setAutoPlayNextEpisode(enabled) }
+                    }
+                )
+            )
+
+            Divider()
+
+            if state.playbackQualities.count > 1 {
+                Menu(
+                    L10n.string("player.quality", fallback: "Quality") + " · "
+                        + (state.isSwitchingPlaybackQuality
+                            ? L10n.string("player.switching", fallback: "Switching")
+                            : state.selectedPlaybackQualityName
+                                ?? L10n.string("common.automatic", fallback: "Automatic"))
+                ) {
+                    ForEach(state.playbackQualities) { quality in
+                        Button {
+                            Task { await state.switchPlaybackQuality(quality) }
+                        } label: {
+                            if quality.id == state.selectedPlaybackQualityID {
+                                Label(quality.name, systemImage: "checkmark")
+                            } else {
+                                Text(quality.name)
+                            }
+                        }
+                        .disabled(quality.id == state.selectedPlaybackQualityID)
+                    }
+                }
+                .disabled(state.isSwitchingPlaybackQuality)
+
+                Divider()
+            }
+
+            Menu(L10n.string("player.speed-value", fallback: "Playback Speed · %@", formatPlaybackSpeed(state.playerSnapshot.speed))) {
+                ForEach(speeds, id: \.self) { speed in
+                    Button(formatPlaybackSpeed(speed)) {
+                        Task { await state.setPlayerSpeed(speed) }
+                    }
+                }
+            }
+
+            Divider()
+
+            Menu(L10n.string("player.aspect-ratio", fallback: "Aspect Ratio")) {
+                Button(L10n.string("common.automatic", fallback: "Automatic")) {
+                    Task { await state.setPlayerAspectRatio(nil) }
+                }
+                ForEach(["16:9", "4:3", "2.35:1"], id: \.self) { ratio in
+                    Button(ratio) {
+                        Task { await state.setPlayerAspectRatio(ratio) }
+                    }
+                }
+            }
+            Button(
+                state.playerHardwareDecoding
+                    ? L10n.string("player.hardware-decoding.disable", fallback: "Disable Hardware Decoding")
+                    : L10n.string("player.hardware-decoding.enable", fallback: "Enable Hardware Decoding")
+            ) {
+                Task { await state.togglePlayerHardwareDecoding() }
+            }
+            Divider()
+            Group {
+                Button(L10n.string("player.audio-earlier", fallback: "Audio 0.1 Seconds Earlier")) {
+                    Task { await state.adjustPlayerAudioDelay(by: -0.1) }
+                }
+                Button(L10n.string("player.audio-later", fallback: "Audio 0.1 Seconds Later")) {
+                    Task { await state.adjustPlayerAudioDelay(by: 0.1) }
+                }
+                Text(L10n.string("player.audio-delay-value", fallback: "Audio Delay %.1f sec", state.playerAudioDelay))
+            }
+
+            Divider()
+
+            Button(L10n.string("player.save-screenshot", fallback: "Save Screenshot…")) {
+                chooseScreenshotLocation()
+            }
+        } label: {
+            utilityMenuIcon("gearshape")
+        }
+        .playerUtilityMenuStyle()
+        .fixedSize()
+        .tint(.white)
+        .environment(\.colorScheme, .dark)
+        .help(L10n.string("player.settings", fallback: "Playback Settings"))
+    }
+
+    private var playerAccentColor: Color {
+        Color(red: 0.24, green: 0.64, blue: 0.94)
+    }
+
+    private func formatPlaybackSpeed(_ speed: Double) -> String {
+        String(format: "%.2g×", speed)
+    }
+
+    private func trackLabel(_ track: MediaTrack) -> String {
+        if let language = track.language {
+            return "\(track.title) (\(language))"
+        }
+        return track.title
+    }
+
+    private func formatTime(_ value: TimeInterval) -> String {
+        guard value.isFinite, value >= 0 else { return "00:00" }
+        let total = Int(value.rounded(.down))
+        let hours = total / 3_600
+        let minutes = (total % 3_600) / 60
+        let seconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
+    private func chooseSubtitle() {
+        let panel = NSOpenPanel()
+        panel.title = L10n.string("player.choose-subtitle", fallback: "Choose Subtitles")
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = ["srt", "ass", "ssa", "vtt", "sub"]
+            .compactMap { UTType(filenameExtension: $0) }
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { await state.addPlayerSubtitle(url) }
+        }
+    }
+
+    private func chooseScreenshotLocation() {
+        let panel = NSSavePanel()
+        panel.title = L10n.string("player.save-screenshot.title", fallback: "Save Playback Screenshot")
+        panel.nameFieldStringValue = "MacBox-Screenshot.png"
+        panel.allowedContentTypes = ["png", "jpg", "jpeg", "webp"]
+            .compactMap { UTType(filenameExtension: $0) }
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { await state.savePlayerScreenshot(to: url) }
+        }
+    }
+}
+
+struct LivePlayerOverlayMetrics: Equatable {
+    let scale: CGFloat
+
+    init(viewportSize: CGSize) {
+        let widthScale = viewportSize.width / 1_280
+        let heightScale = viewportSize.height / 720
+        scale = min(max(min(widthScale, heightScale), 0.80), 1.10)
+    }
+
+    var controlDiameter: CGFloat { max(34, 40 * scale) }
+    var primaryIconSize: CGFloat { max(18, 20 * scale) }
+    var secondaryIconSize: CGFloat { max(17, 19 * scale) }
+    var liveIconSize: CGFloat { max(18, 21 * scale) }
+    var liveDotDiameter: CGFloat { max(5, 6 * scale) }
+    var controlSpacing: CGFloat { max(9, 12 * scale) }
+    var volumeSliderWidth: CGFloat { max(76, 92 * scale) }
+    var volumePopoverSpacing: CGFloat { max(7, 9 * scale) }
+    var volumePopoverHorizontalPadding: CGFloat { max(9, 11 * scale) }
+    var volumePopoverVerticalPadding: CGFloat { max(6, 7 * scale) }
+    var outerHorizontalPadding: CGFloat { max(18, 26 * scale) }
+    var outerBottomPadding: CGFloat { max(16, 24 * scale) }
+    var minimumTopSpace: CGFloat { max(40, 64 * scale) }
+    var minimumControlSeparation: CGFloat { max(36, 52 * scale) }
+}
+
+enum PlayerEpisodeOriginalNamePresentationMode: Equatable {
+    case panelInspector
+}
+
+struct PlayerEpisodeGrid: View, Equatable {
+    let presentations: [EpisodePresentation]
+    let selectedEpisodeID: String?
+    let accentColor: Color
+    let displayName: (EpisodePresentation) -> String
+    let onPlay: (EpisodePresentation) -> Void
+    let onInspect: (EpisodePresentation) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.presentations == rhs.presentations
+            && lhs.selectedEpisodeID == rhs.selectedEpisodeID
+    }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            LazyVGrid(
+                columns: [
+                    GridItem(
+                        .adaptive(minimum: 82, maximum: 118),
+                        spacing: 8
+                    )
+                ],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                ForEach(presentations) { presentation in
+                    let selected = presentation.id == selectedEpisodeID
+                    PlayerEpisodeButton(
+                        presentation: presentation,
+                        displayName: displayName(presentation),
+                        selected: selected,
+                        accentColor: accentColor,
+                        onPlay: {
+                            guard !selected else { return }
+                            onPlay(presentation)
+                        },
+                        onInspect: { onInspect(presentation) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+struct PlayerEpisodeButton: View {
+    let presentation: EpisodePresentation
+    let displayName: String
+    let selected: Bool
+    let accentColor: Color
+    let onPlay: () -> Void
+    let onInspect: () -> Void
+    let originalNamePresentationMode: PlayerEpisodeOriginalNamePresentationMode = .panelInspector
+
+    var body: some View {
+        Button(action: onPlay) {
+            VStack(spacing: 4) {
+                Text(displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                }
+            }
+            .foregroundColor(.white.opacity(selected ? 1 : 0.92))
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(
+                selected
+                    ? accentColor.opacity(0.58)
+                    : Color.white.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.white.opacity(selected ? 0.16 : 0.08))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.string("detail.original-name.view-short", fallback: "View Original Name")) {
+                // Defer the state mutation until AppKit has dismissed the
+                // context menu. This keeps the inspector transition stable.
+                DispatchQueue.main.async(execute: onInspect)
+            }
+
+            Button(L10n.string("detail.original-name.copy", fallback: "Copy Original Name")) {
+                PlayerEpisodeOriginalNameActions.copy(
+                    presentation.originalName
+                )
+            }
+        }
+        .accessibilityHint(L10n.string("detail.original-name.hint", fallback: "Right-click to view or copy the original name"))
+    }
+}
+
+enum PlayerEpisodeOriginalNameActions {
+    static func copy(
+        _ originalName: String,
+        to pasteboard: NSPasteboard = .general
+    ) {
+        pasteboard.clearContents()
+        pasteboard.setString(originalName, forType: .string)
+    }
+}
+
+struct PlayerEpisodeOriginalNameInspector: View {
+    let originalName: String
+    let onClose: () -> Void
+    @State private var didCopy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Label(L10n.string("detail.file-info", fallback: "File Information"), systemImage: "doc.text")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.94))
+
+                Spacer()
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.white.opacity(0.62))
+                .help(L10n.string("detail.file-info.close", fallback: "Close File Information"))
+            }
+
+            Text(L10n.string("detail.original-name", fallback: "Original Name"))
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.55))
+
+            ScrollView(.vertical, showsIndicators: true) {
+                Text(originalName)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.9))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            }
+            .frame(minHeight: 34, maxHeight: 64)
+            .background(
+                Color.black.opacity(0.18),
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+
+            HStack {
+                Button {
+                    PlayerEpisodeOriginalNameActions.copy(originalName)
+                    didCopy = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                        didCopy = false
+                    }
+                } label: {
+                    Label(
+                        didCopy
+                            ? L10n.string("common.copied", fallback: "Copied")
+                            : L10n.string("detail.copy-name", fallback: "Copy Name"),
+                        systemImage: didCopy ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Spacer()
+
+                Text(L10n.string("player.original-name.hint", fallback: "Right-click an episode to view or copy its original name"))
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.45))
+            }
+        }
+        .padding(10)
+        .background(
+            Color.white.opacity(0.045),
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(Color.white.opacity(0.09))
+        }
+    }
+}
+
+enum PlayerEpisodePanelLayoutPolicy {
+    static func gridHeight(
+        episodeCount: Int,
+        showsInspector: Bool
+    ) -> CGFloat {
+        let rowCount = Int(ceil(Double(max(episodeCount, 1)) / 5.0))
+        let regularHeight = min(286, max(54, CGFloat(rowCount) * 54))
+        return showsInspector ? min(regularHeight, 196) : regularHeight
+    }
+}
+
+enum PlayerEpisodePagePolicy {
+    static let pageSize = 50
+
+    static func pageCount(episodeCount: Int) -> Int {
+        guard episodeCount > 0 else { return 0 }
+        return Int(ceil(Double(episodeCount) / Double(pageSize)))
+    }
+
+    static func clampedPageIndex(
+        _ pageIndex: Int,
+        episodeCount: Int
+    ) -> Int {
+        let count = pageCount(episodeCount: episodeCount)
+        guard count > 0 else { return 0 }
+        return min(max(pageIndex, 0), count - 1)
+    }
+
+    static func page(
+        _ presentations: [EpisodePresentation],
+        pageIndex: Int
+    ) -> [EpisodePresentation] {
+        guard !presentations.isEmpty else { return [] }
+        let safeIndex = clampedPageIndex(
+            pageIndex,
+            episodeCount: presentations.count
+        )
+        let start = safeIndex * pageSize
+        let end = min(start + pageSize, presentations.count)
+        return Array(presentations[start..<end])
+    }
+
+    static func pageIndex(
+        presentations: [EpisodePresentation],
+        selectedEpisodeID: String?
+    ) -> Int {
+        guard let selectedEpisodeID,
+              let index = presentations.firstIndex(where: {
+                  $0.id == selectedEpisodeID
+              }) else {
+            return 0
+        }
+        return index / pageSize
+    }
+
+    static func title(
+        presentations: [EpisodePresentation],
+        pageIndex: Int
+    ) -> String {
+        let values = page(presentations, pageIndex: pageIndex)
+        guard let first = values.first, let last = values.last else {
+            return L10n.string("player.no-episodes", fallback: "No Episodes")
+        }
+        if let firstNumber = first.episodeNumber,
+           let lastNumber = last.episodeNumber {
+            return L10n.string("episode.range", fallback: "Episodes %d–%d", firstNumber, lastNumber)
+        }
+        let safeIndex = clampedPageIndex(
+            pageIndex,
+            episodeCount: presentations.count
+        )
+        let start = safeIndex * pageSize + 1
+        let end = start + values.count - 1
+        return L10n.string("player.item-range", fallback: "Items %d–%d", start, end)
+    }
+}
+
+struct EpisodeSkipControls: View {
+    let settings: EpisodeSkipSettings
+    let snapshot: PlayerSnapshot
+    let update: (Int?, Int?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            row(intro: true)
+            row(intro: false)
+            Text(L10n.string("player.skip.hint", fallback: "Saved for this show. Set a time to zero to turn it off."))
+                .font(.callout)
+                .foregroundColor(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func row(intro: Bool) -> some View {
+        let title = intro
+            ? L10n.string("player.skip.intro", fallback: "Intro end")
+            : L10n.string("player.skip.outro", fallback: "Outro left")
+        let help = intro
+            ? L10n.string("player.skip.intro.help", fallback: "Opening end · hours:minutes:seconds")
+            : L10n.string("player.skip.outro.help", fallback: "Time remaining · hours:minutes:seconds")
+        let capture = intro ? PlaybackTimecode.capture(snapshot.position) : PlaybackTimecode.remaining(snapshot)
+        let seconds = Binding<Int>(
+            get: { intro ? settings.introSeconds : settings.outroRemainingSeconds },
+            set: { value in intro ? update(value, nil) : update(nil, value) }
+        )
+        let reset = L10n.string("common.reset", fallback: "Reset") + " " + title
+        return HStack(spacing: 10) {
+            Label(title, systemImage: intro ? "forward.end" : "backward.end")
+                .font(.body.weight(.medium))
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            PlaybackTimecodeField(label: title, seconds: seconds)
+                .fixedSize()
+                .help(help)
+            Button {
+                if let capture { seconds.wrappedValue = capture }
+            } label: {
+                Text(intro ? L10n.string("player.skip.current", fallback: "Use current")
+                           : L10n.string("player.skip.remaining", fallback: "Use remaining"))
+                    .frame(minWidth: 86, minHeight: 20)
+            }
+            .buttonStyle(.bordered)
+            .disabled(capture == nil)
+            .help(capture.map(PlaybackTimecode.format) ?? help)
+            Button { seconds.wrappedValue = 0 } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(reset)
+            .help(reset)
+            .disabled(seconds.wrappedValue == 0 && (intro || settings.legacyOutroStart == nil))
+        }
+    }
+}
+
+private struct PlaybackTimecodeField: NSViewRepresentable {
+    let label: String
+    @Environment(\.isEnabled) private var isEnabled
+    @Binding var seconds: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSStackView {
+        let field = NSTextField(string: PlaybackTimecode.format(seconds))
+        field.cell = VerticallyCenteredTimecodeCell(
+            textCell: PlaybackTimecode.format(seconds)
+        )
+        // Installing the custom cell resets NSTextField's editing flags.
+        field.isEditable = true
+        field.isSelectable = true
+        field.delegate = context.coordinator
+        field.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        field.alignment = .center
+        field.textColor = .white
+        field.setAccessibilityLabel(label)
+        field.focusRingType = .exterior
+        field.isBezeled = false
+        field.drawsBackground = true
+        field.backgroundColor = NSColor.white.withAlphaComponent(0.08)
+        field.wantsLayer = true
+        field.layer?.cornerRadius = 6
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.widthAnchor.constraint(equalToConstant: 78).isActive = true
+        field.heightAnchor.constraint(equalToConstant: 26).isActive = true
+
+        let stepper = NSStepper()
+        stepper.setAccessibilityLabel(label)
+        stepper.minValue = 0
+        stepper.maxValue = Double(EpisodeSkipSettings.maximumSeconds)
+        stepper.increment = 1
+        stepper.integerValue = seconds
+        stepper.controlSize = .small
+        stepper.target = context.coordinator
+        stepper.action = #selector(Coordinator.stepperChanged(_:))
+
+        let stack = NSStackView(views: [field, stepper])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 2
+        context.coordinator.field = field
+        context.coordinator.stepper = stepper
+        return stack
+    }
+
+    func updateNSView(_ view: NSStackView, context: Context) {
+        context.coordinator.parent = self
+        if let field = context.coordinator.field {
+            field.isEnabled = isEnabled
+            if field.currentEditor() == nil {
+                field.stringValue = PlaybackTimecode.format(seconds)
+            }
+        }
+        context.coordinator.stepper?.isEnabled = isEnabled
+        context.coordinator.stepper?.integerValue = seconds
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: PlaybackTimecodeField
+        weak var field: NSTextField?
+        weak var stepper: NSStepper?
+
+        init(_ parent: PlaybackTimecodeField) {
+            self.parent = parent
+        }
+
+        @objc func stepperChanged(_ sender: NSStepper) {
+            apply(sender.integerValue)
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            commit()
+        }
+
+        func control(
+            _ control: NSControl,
+            textView: NSTextView,
+            doCommandBy commandSelector: Selector
+        ) -> Bool {
+            switch NSStringFromSelector(commandSelector) {
+            case "moveUp:":
+                adjust(by: 1)
+                return true
+            case "moveDown:":
+                adjust(by: -1)
+                return true
+            case "insertNewline:":
+                commit()
+                control.window?.makeFirstResponder(nil)
+                return true
+            default:
+                return false
+            }
+        }
+
+        private func adjust(by delta: Int) {
+            let current = field.flatMap {
+                PlaybackTimecode.parse($0.stringValue)
+            } ?? parent.seconds
+            apply(PlaybackTimecode.adjusted(current, by: delta))
+        }
+
+        private func commit() {
+            guard let field else { return }
+            guard let value = PlaybackTimecode.parse(field.stringValue) else {
+                field.stringValue = PlaybackTimecode.format(parent.seconds)
+                return
+            }
+            apply(value)
+        }
+
+        private func apply(_ value: Int) {
+            parent.seconds = value
+            field?.stringValue = PlaybackTimecode.format(value)
+            stepper?.integerValue = value
+        }
+    }
+}
+
+private final class VerticallyCenteredTimecodeCell: NSTextFieldCell {
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        let textHeight = cellSize(forBounds: rect).height
+        var centered = rect
+        centered.origin.y += max(0, (rect.height - textHeight) / 2)
+        centered.size.height = min(rect.height, textHeight)
+        return super.drawingRect(forBounds: centered)
+    }
+
+    override func edit(
+        withFrame rect: NSRect,
+        in controlView: NSView,
+        editor textObj: NSText,
+        delegate: Any?,
+        event: NSEvent?
+    ) {
+        super.edit(
+            withFrame: drawingRect(forBounds: rect),
+            in: controlView,
+            editor: textObj,
+            delegate: delegate,
+            event: event
+        )
+    }
+
+    override func select(
+        withFrame rect: NSRect,
+        in controlView: NSView,
+        editor textObj: NSText,
+        delegate: Any?,
+        start selStart: Int,
+        length selLength: Int
+    ) {
+        super.select(
+            withFrame: drawingRect(forBounds: rect),
+            in: controlView,
+            editor: textObj,
+            delegate: delegate,
+            start: selStart,
+            length: selLength
+        )
+    }
+}
+
+private enum PlayerUtilityPanel: Equatable {
+    case episodes
+    case audio
+    case subtitles
+    case settings
+}
+
+private extension View {
+    @ViewBuilder
+    func playerUtilityMenuStyle() -> some View {
+        if #available(macOS 13.0, *) {
+            self
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+        } else {
+            self.menuStyle(
+                BorderlessButtonMenuStyle(showsMenuIndicator: false)
+            )
+        }
+    }
+}
+
+/// ScrollView normally accepts all proposed height. Measure its natural
+/// content instead so short panels hug their controls and long ones scroll.
+struct PlayerUtilityPanelContent<Content: View>: View {
+    let maximumHeight: CGFloat
+    @ViewBuilder var content: () -> Content
+    @State private var contentHeight: CGFloat = 1
+
+    var body: some View {
+        ScrollView {
+            content()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: PlayerUtilityPanelHeightKey.self,
+                                           value: geometry.size.height)
+                })
+        }
+        .frame(height: min(maximumHeight, max(1, contentHeight)), alignment: .top)
+        .onPreferenceChange(PlayerUtilityPanelHeightKey.self) { height in
+            if height.isFinite, height > 0, abs(height - contentHeight) > 0.5 {
+                contentHeight = height
+            }
+        }
+    }
+}
+
+private struct PlayerUtilityPanelHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 1
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+struct PlayerOverlayLayout {
+    let viewportSize: CGSize
+
+    // Full controls require two 230-point side regions, the 216-point
+    // transport group, separation, and the viewport's horizontal padding.
+    var isCompact: Bool { viewportSize.width < 760 }
+
+    var panelMaximumSize: CGSize {
+        CGSize(
+            width: max(1, viewportSize.width - 42),
+            height: max(1, min(560, viewportSize.height - 106))
+        )
+    }
+}
+
+enum PlayerControlVisibilityPolicy {
+    static func shouldAutoHide(
+        isLivePlayback: Bool,
+        controlsHovering: Bool,
+        isFailed: Bool,
+        keepsControlsVisible: Bool = false,
+        isPlaying: Bool
+    ) -> Bool {
+        guard !isFailed, !keepsControlsVisible else { return false }
+        // A live picture should return to a clean, cursor-free surface even
+        // when the pointer is parked over a card or control. Only real mouse
+        // movement should reveal the overlay again.
+        if isLivePlayback { return true }
+        return !controlsHovering && isPlaying
+    }
+}
+
+enum PlayerActivityOverlayPolicy {
+    /// Avoid flashing an indicator for seeks that complete within one or two
+    /// rendered frames, while still acknowledging a real network/decoder wait.
+    static let presentationDelayNanoseconds: UInt64 = 200_000_000
+    static let minimumVisibleDuration: TimeInterval = 0.30
+
+    static func isActive(snapshot: PlayerSnapshot) -> Bool {
+        if snapshot.isSeeking || snapshot.isPausedForCache {
+            return true
+        }
+        if case .buffering = snapshot.status {
+            return true
+        }
+        return false
+    }
+}
+
+enum LiveSwitchLoadingIndicatorPolicy {
+    static func shouldKeepPreviousFrameClean(
+        isLivePlayback: Bool,
+        holdsPreviousFrame: Bool,
+        status: PlayerStatus
+    ) -> Bool {
+        guard isLivePlayback, holdsPreviousFrame else { return false }
+        switch status {
+        case .loading, .buffering:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+enum PlayerUnavailablePlaceholderPolicy {
+    static func shouldShow(
+        hasEmbeddedPlayer: Bool,
+        showsStatusOverlay: Bool
+    ) -> Bool {
+        !hasEmbeddedPlayer && !showsStatusOverlay
+    }
+}
+
+enum PlayerSurfaceGesture {
+    enum MouseDownAction: Equatable {
+        case performDoubleClick
+        case ignore
+    }
+
+    static func action(
+        clickCount: Int,
+        buttonNumber: Int
+    ) -> MouseDownAction {
+        guard buttonNumber == 0 else { return .ignore }
+        switch clickCount {
+        case 2:
+            return .performDoubleClick
+        default:
+            return .ignore
+        }
+    }
+
+    static func togglesFullScreen(
+        clickCount: Int,
+        buttonNumber: Int
+    ) -> Bool {
+        action(
+            clickCount: clickCount,
+            buttonNumber: buttonNumber
+        ) == .performDoubleClick
+    }
+}
+
+enum PlayerInteractionRatePolicy {
+    static let minimumMouseMoveInterval: TimeInterval = 0.08
+
+    static func shouldForwardMouseMove(
+        lastForwardedAt: TimeInterval,
+        now: TimeInterval,
+        minimumInterval: TimeInterval = minimumMouseMoveInterval
+    ) -> Bool {
+        lastForwardedAt == 0 || now - lastForwardedAt >= minimumInterval
+    }
+}
+
+enum PlayerSurfaceTrackingPolicy {
+    // Do not subscribe to mouseEntered. When the live overlay hides under a
+    // stationary pointer, AppKit considers the underlying surface entered;
+    // treating that synthetic transition as movement made the overlay reopen
+    // forever. Only physical pointer movement should reveal it.
+    static let options: NSTrackingArea.Options = [
+        .activeInKeyWindow,
+        .inVisibleRect,
+        .mouseMoved
+    ]
+}
+
+private struct PlayerSurfaceInteractionView: NSViewRepresentable {
+    let onMove: () -> Void
+    let onDoubleClick: () -> Void
+
+    func makeNSView(context: Context) -> PlayerSurfaceInteractionNSView {
+        let view = PlayerSurfaceInteractionNSView()
+        view.onMove = onMove
+        view.onDoubleClick = onDoubleClick
+        return view
+    }
+
+    func updateNSView(
+        _ nsView: PlayerSurfaceInteractionNSView,
+        context: Context
+    ) {
+        nsView.onMove = onMove
+        nsView.onDoubleClick = onDoubleClick
+    }
+}
+
+private final class PlayerSurfaceInteractionNSView: NSView {
+    var onMove: (() -> Void)?
+    var onDoubleClick: (() -> Void)?
+    private var tracking: NSTrackingArea?
+    private var lastForwardedMoveAt: TimeInterval = 0
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: PlayerSurfaceTrackingPolicy.options,
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        forwardMove(force: false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        forwardMove(force: true)
+        switch PlayerSurfaceGesture.action(
+            clickCount: event.clickCount,
+            buttonNumber: event.buttonNumber
+        ) {
+        case .performDoubleClick:
+            onDoubleClick?()
+        case .ignore:
+            break
+        }
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    private func forwardMove(force: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard force || PlayerInteractionRatePolicy.shouldForwardMouseMove(
+            lastForwardedAt: lastForwardedMoveAt,
+            now: now
+        ) else { return }
+        lastForwardedMoveAt = now
+        onMove?()
+    }
+}
+
+struct PlayerWindowConfigurator: NSViewRepresentable {
+    let isLivePlayback: Bool
+    let controlsVisible: Bool
+    let title: String
+    let videoAspectRatio: Double?
+    let onRestore: () -> Void
+    let onFullScreenChange: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            onRestore: onRestore,
+            onFullScreenChange: onFullScreenChange
+        )
+    }
+
+    func makeNSView(context: Context) -> WindowConfigurationView {
+        let view = WindowConfigurationView()
+        view.onWindowChange = { window in
+            context.coordinator.attach(to: window)
+            context.coordinator.configure(
+                isLivePlayback: isLivePlayback,
+                controlsVisible: controlsVisible,
+                title: title,
+                videoAspectRatio: videoAspectRatio
+            )
+        }
+        return view
+    }
+
+    func updateNSView(
+        _ nsView: WindowConfigurationView,
+        context: Context
+    ) {
+        context.coordinator.onRestore = onRestore
+        context.coordinator.onFullScreenChange = onFullScreenChange
+        context.coordinator.attach(to: nsView.window)
+        context.coordinator.configure(
+            isLivePlayback: isLivePlayback,
+            controlsVisible: controlsVisible,
+            title: title,
+            videoAspectRatio: videoAspectRatio
+        )
+    }
+
+    static func dismantleNSView(
+        _ nsView: WindowConfigurationView,
+        coordinator: Coordinator
+    ) {
+        coordinator.restore()
+    }
+
+    @MainActor
+    final class Coordinator {
+        @MainActor
+        private final class WindowLifetime {
+            var isClosing = false
+        }
+
+        private struct AppliedConfiguration: Equatable {
+            let isLivePlayback: Bool
+            let controlsVisible: Bool
+            let title: String
+            let videoAspectRatio: Double?
+        }
+
+        private weak var window: NSWindow?
+        private var hadFullSizeContentView = false
+        private var titlebarAppearsTransparent = false
+        private var titleVisibility: NSWindow.TitleVisibility = .visible
+        private var toolbarWasVisible: Bool?
+        private var backgroundColor: NSColor?
+        private var isMovableByWindowBackground = false
+        private var acceptsMouseMovedEvents = false
+        private var titlebarSeparatorStyle: NSTitlebarSeparatorStyle = .automatic
+        private var windowTitle = ""
+        private var contentAspectRatio = NSSize.zero
+        private var closeButtonWasHidden = false
+        private var miniaturizeButtonWasHidden = false
+        private var zoomButtonWasHidden = false
+        private var desiredConfiguration: AppliedConfiguration?
+        private var appliedConfiguration: AppliedConfiguration?
+        private var pendingWindowRefresh: DispatchWorkItem?
+        private var fullScreenObservers: [NSObjectProtocol] = []
+        private var liveResizeObserver: NSObjectProtocol?
+        private var windowWillCloseObserver: NSObjectProtocol?
+        private var windowLifetime: WindowLifetime?
+        var onRestore: () -> Void
+        var onFullScreenChange: (Bool) -> Void
+
+        init(
+            onRestore: @escaping () -> Void,
+            onFullScreenChange: @escaping (Bool) -> Void = { _ in }
+        ) {
+            self.onRestore = onRestore
+            self.onFullScreenChange = onFullScreenChange
+        }
+
+        func attach(to newWindow: NSWindow?) {
+            guard let newWindow else {
+                restore()
+                return
+            }
+            guard window !== newWindow else { return }
+            restore()
+            window = newWindow
+            let lifetime = WindowLifetime()
+            windowLifetime = lifetime
+            observeFullScreenChanges(for: newWindow)
+            observeLiveResizeEnd(for: newWindow)
+            observeWindowWillClose(for: newWindow, lifetime: lifetime)
+            DispatchQueue.main.async { [weak self, weak newWindow] in
+                guard let self,
+                      let newWindow,
+                      self.window === newWindow else { return }
+                self.onFullScreenChange(
+                    newWindow.styleMask.contains(.fullScreen)
+                )
+            }
+            desiredConfiguration = nil
+            appliedConfiguration = nil
+            hadFullSizeContentView = newWindow.styleMask.contains(
+                .fullSizeContentView
+            )
+            titlebarAppearsTransparent = newWindow.titlebarAppearsTransparent
+            titleVisibility = newWindow.titleVisibility
+            toolbarWasVisible = newWindow.toolbar?.isVisible
+            backgroundColor = newWindow.backgroundColor
+            isMovableByWindowBackground = newWindow.isMovableByWindowBackground
+            acceptsMouseMovedEvents = newWindow.acceptsMouseMovedEvents
+            titlebarSeparatorStyle = newWindow.titlebarSeparatorStyle
+            windowTitle = newWindow.title
+            contentAspectRatio = newWindow.contentAspectRatio
+            closeButtonWasHidden = newWindow.standardWindowButton(
+                .closeButton
+            )?.isHidden ?? false
+            miniaturizeButtonWasHidden = newWindow.standardWindowButton(
+                .miniaturizeButton
+            )?.isHidden ?? false
+            zoomButtonWasHidden = newWindow.standardWindowButton(
+                .zoomButton
+            )?.isHidden ?? false
+
+            configure(
+                isLivePlayback: false,
+                controlsVisible: true,
+                title: newWindow.title,
+                videoAspectRatio: nil
+            )
+        }
+
+        func configure(
+            isLivePlayback: Bool,
+            controlsVisible: Bool,
+            title: String,
+            videoAspectRatio: Double? = nil
+        ) {
+            guard let window else { return }
+            let configuration = AppliedConfiguration(
+                isLivePlayback: isLivePlayback,
+                controlsVisible: controlsVisible,
+                title: title,
+                videoAspectRatio: videoAspectRatio
+            )
+            guard configuration != desiredConfiguration else { return }
+            desiredConfiguration = configuration
+            scheduleWindowConfiguration(configuration, for: window)
+        }
+
+        private func apply(
+            _ configuration: AppliedConfiguration,
+            to window: NSWindow
+        ) {
+            guard self.window === window,
+                  windowLifetime?.isClosing != true,
+                  desiredConfiguration == configuration else {
+                return
+            }
+            // AppKit owns the window frame throughout a live resize. Mutating
+            // titlebar style or display state from a SwiftUI update while that
+            // transaction is active can re-enter NSWindow's private resize
+            // path and terminate with SIGTRAP.
+            // Keep the desired configuration and apply it once AppKit posts
+            // didEndLiveResize instead.
+            guard PlayerWindowMutationPolicy.canApply(
+                isInLiveResize: window.inLiveResize
+            ) else { return }
+
+            Self.withPreservedOuterFrame(of: window) {
+                // Live and on-demand playback share one chrome mode. The
+                // browsing toolbar remains structurally owned by RootView but
+                // is hidden while the player is presented, and full-size
+                // content lets the native video surface extend beneath the
+                // transparent titlebar.
+                window.styleMask.insert(.fullSizeContentView)
+                window.titlebarAppearsTransparent = true
+                window.titleVisibility = .hidden
+                window.toolbar?.isVisible = false
+                window.backgroundColor = .black
+                window.acceptsMouseMovedEvents = true
+                if #available(macOS 11.0, *) {
+                    window.titlebarSeparatorStyle = .none
+                }
+
+                if window.title != configuration.title {
+                    window.title = configuration.title
+                }
+
+                if configuration.controlsVisible {
+                    window.isMovableByWindowBackground = false
+                    restoreStandardWindowButtonVisibility(on: window)
+                } else {
+                    window.isMovableByWindowBackground = true
+                    setStandardWindowButtonsHidden(true, on: window)
+                }
+            }
+
+            if let ratio = configuration.videoAspectRatio,
+               (!Self.aspectRatiosMatch(
+                    appliedConfiguration?.videoAspectRatio,
+                    ratio
+               ) || !Self.aspectRatiosMatch(
+                    window.contentAspectRatio,
+                    ratio
+               )) {
+                Self.applyAspectRatio(ratio, to: window)
+            }
+            appliedConfiguration = configuration
+            Self.markWindowForRefresh(
+                window,
+                lifetime: windowLifetime
+            )
+        }
+
+        func restore() {
+            guard let window else { return }
+            pendingWindowRefresh?.cancel()
+            pendingWindowRefresh = nil
+            removeFullScreenObservers()
+            removeLiveResizeObserver()
+            let savedHadFullSizeContentView = hadFullSizeContentView
+            let savedTitlebarAppearsTransparent = titlebarAppearsTransparent
+            let savedTitleVisibility = titleVisibility
+            let savedToolbarWasVisible = toolbarWasVisible
+            let savedBackgroundColor = backgroundColor
+            let savedIsMovableByWindowBackground = isMovableByWindowBackground
+            let savedAcceptsMouseMovedEvents = acceptsMouseMovedEvents
+            let savedTitlebarSeparatorStyle = titlebarSeparatorStyle
+            let savedWindowTitle = windowTitle
+            let savedContentAspectRatio = contentAspectRatio
+            let savedCloseButtonWasHidden = closeButtonWasHidden
+            let savedMiniaturizeButtonWasHidden = miniaturizeButtonWasHidden
+            let savedZoomButtonWasHidden = zoomButtonWasHidden
+            let lifetime = windowLifetime
+            let willCloseObserver = windowWillCloseObserver
+            desiredConfiguration = nil
+            appliedConfiguration = nil
+            self.window = nil
+            windowLifetime = nil
+            windowWillCloseObserver = nil
+
+            // NSViewRepresentable update/dismantle callbacks can run inside a
+            // SwiftUI layout transaction. Forcing synchronous layout or display
+            // here re-enters that transaction and has produced repeatable
+            // swift_beginAccess crashes. Mark the window dirty on the next run
+            // loop instead and let AppKit own the display cycle.
+            DispatchQueue.main.async { [weak window, onRestore] in
+                Self.restoreWhenWindowIsStable(
+                    window,
+                    lifetime: lifetime
+                ) { window in
+                    defer {
+                        if let willCloseObserver {
+                            NotificationCenter.default.removeObserver(
+                                willCloseObserver
+                            )
+                        }
+                    }
+                    guard let window else {
+                        onRestore()
+                        return
+                    }
+                    Self.withPreservedOuterFrame(of: window) {
+                        if savedHadFullSizeContentView {
+                            window.styleMask.insert(.fullSizeContentView)
+                        } else {
+                            window.styleMask.remove(.fullSizeContentView)
+                        }
+                        window.titlebarAppearsTransparent =
+                            savedTitlebarAppearsTransparent
+                        window.titleVisibility = savedTitleVisibility
+                        if let savedToolbarWasVisible {
+                            window.toolbar?.isVisible = savedToolbarWasVisible
+                        }
+                        if let savedBackgroundColor {
+                            window.backgroundColor = savedBackgroundColor
+                        }
+                        window.isMovableByWindowBackground =
+                            savedIsMovableByWindowBackground
+                        window.acceptsMouseMovedEvents =
+                            savedAcceptsMouseMovedEvents
+                        window.titlebarSeparatorStyle =
+                            savedTitlebarSeparatorStyle
+                        window.title = savedWindowTitle
+                        window.contentAspectRatio = savedContentAspectRatio
+                        window.standardWindowButton(.closeButton)?.isHidden =
+                            savedCloseButtonWasHidden
+                        window.standardWindowButton(
+                            .miniaturizeButton
+                        )?.isHidden = savedMiniaturizeButtonWasHidden
+                        window.standardWindowButton(.zoomButton)?.isHidden =
+                            savedZoomButtonWasHidden
+                    }
+                    Self.markWindowForRefresh(window, lifetime: lifetime)
+                    onRestore()
+                }
+            }
+        }
+
+        private static func withPreservedOuterFrame(
+            of window: NSWindow,
+            mutations: () -> Void
+        ) {
+            let outerFrame = window.frame
+            mutations()
+            guard !window.styleMask.contains(.fullScreen),
+                  !window.inLiveResize,
+                  window.frame != outerFrame else { return }
+            // Toolbar/titlebar mutations can ask AppKit to preserve the old
+            // content size by changing the outer frame. Restore the frame from
+            // this same stable transaction; it is the user's current frame,
+            // never a pre-playback frame or a video-derived aspect ratio.
+            window.setFrame(outerFrame, display: false)
+        }
+
+        private static func aspectRatiosMatch(
+            _ lhs: Double?,
+            _ rhs: Double
+        ) -> Bool {
+            guard let lhs, lhs.isFinite, lhs > 0 else { return false }
+            return abs(lhs - rhs) < 0.0001
+        }
+
+        private static func aspectRatiosMatch(
+            _ lhs: NSSize,
+            _ rhs: Double
+        ) -> Bool {
+            guard lhs.width.isFinite,
+                  lhs.height.isFinite,
+                  lhs.width > 0,
+                  lhs.height > 0 else { return false }
+            return abs(Double(lhs.width / lhs.height) - rhs) < 0.0001
+        }
+
+        private static func applyAspectRatio(
+            _ aspectRatio: Double,
+            to window: NSWindow
+        ) {
+            guard aspectRatio.isFinite,
+                  aspectRatio > 0,
+                  !window.styleMask.contains(.fullScreen),
+                  !window.inLiveResize else { return }
+            // An episode or route can publish dimensions after playback has
+            // already started. Only update the constraint used for future
+            // manual resizes; never move or resize the current outer frame.
+            // mpv letterboxes the media inside the unchanged viewport.
+            window.contentAspectRatio = NSSize(
+                width: aspectRatio,
+                height: 1
+            )
+        }
+
+        private static func restoreWhenWindowIsStable(
+            _ window: NSWindow?,
+            lifetime: WindowLifetime?,
+            completion: @escaping (NSWindow?) -> Void
+        ) {
+            guard let window,
+                  lifetime?.isClosing != true else {
+                completion(nil)
+                return
+            }
+            guard !window.inLiveResize else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) {
+                    [weak window] in
+                    restoreWhenWindowIsStable(
+                        window,
+                        lifetime: lifetime,
+                        completion: completion
+                    )
+                }
+                return
+            }
+            completion(window)
+        }
+
+        private func scheduleWindowConfiguration(
+            _ configuration: AppliedConfiguration,
+            for window: NSWindow
+        ) {
+            pendingWindowRefresh?.cancel()
+            let workItem = DispatchWorkItem { [weak self, weak window] in
+                guard let self, let window else { return }
+                self.apply(configuration, to: window)
+            }
+            pendingWindowRefresh = workItem
+            DispatchQueue.main.async(execute: workItem)
+        }
+
+        private func setStandardWindowButtonsHidden(
+            _ hidden: Bool,
+            on window: NSWindow
+        ) {
+            window.standardWindowButton(.closeButton)?.isHidden = hidden
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = hidden
+            window.standardWindowButton(.zoomButton)?.isHidden = hidden
+        }
+
+        private func restoreStandardWindowButtonVisibility(on window: NSWindow) {
+            window.standardWindowButton(.closeButton)?.isHidden = closeButtonWasHidden
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = miniaturizeButtonWasHidden
+            window.standardWindowButton(.zoomButton)?.isHidden = zoomButtonWasHidden
+        }
+
+        private func observeFullScreenChanges(for window: NSWindow) {
+            removeFullScreenObservers()
+            let center = NotificationCenter.default
+            for name in [
+                NSWindow.didEnterFullScreenNotification,
+                NSWindow.didExitFullScreenNotification
+            ] {
+                fullScreenObservers.append(
+                    center.addObserver(
+                        forName: name,
+                        object: window,
+                        queue: .main
+                    ) { [weak self, weak window] _ in
+                        MainActor.assumeIsolated {
+                            guard let self,
+                                  let window,
+                                  self.window === window else { return }
+                            self.onFullScreenChange(
+                                window.styleMask.contains(.fullScreen)
+                            )
+                            if !window.styleMask.contains(.fullScreen),
+                               let configuration = self.desiredConfiguration {
+                                self.scheduleWindowConfiguration(
+                                    configuration,
+                                    for: window
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        private func removeFullScreenObservers() {
+            let center = NotificationCenter.default
+            fullScreenObservers.forEach(center.removeObserver)
+            fullScreenObservers.removeAll()
+        }
+
+        private func observeLiveResizeEnd(for window: NSWindow) {
+            removeLiveResizeObserver()
+            liveResizeObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didEndLiveResizeNotification,
+                object: window,
+                queue: .main
+            ) { [weak self, weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let self,
+                          let window,
+                          self.window === window,
+                          let configuration = self.desiredConfiguration,
+                          configuration != self.appliedConfiguration else {
+                        return
+                    }
+                    self.scheduleWindowConfiguration(configuration, for: window)
+                }
+            }
+        }
+
+        private func removeLiveResizeObserver() {
+            guard let liveResizeObserver else { return }
+            NotificationCenter.default.removeObserver(liveResizeObserver)
+            self.liveResizeObserver = nil
+        }
+
+        private func observeWindowWillClose(
+            for window: NSWindow,
+            lifetime: WindowLifetime
+        ) {
+            if let windowWillCloseObserver {
+                NotificationCenter.default.removeObserver(
+                    windowWillCloseObserver
+                )
+            }
+            windowWillCloseObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification,
+                object: window,
+                queue: .main
+            ) { [weak lifetime] _ in
+                MainActor.assumeIsolated {
+                    lifetime?.isClosing = true
+                }
+            }
+        }
+
+        private static func markWindowForRefresh(
+            _ window: NSWindow?,
+            lifetime: WindowLifetime?
+        ) {
+            guard let window,
+                  lifetime?.isClosing != true,
+                  !window.inLiveResize,
+                  let contentView = window.contentView else { return }
+            contentView.needsLayout = true
+            contentView.needsDisplay = true
+            contentView.superview?.needsLayout = true
+            contentView.superview?.needsDisplay = true
+            window.invalidateCursorRects(for: contentView)
+            // Titlebar mutations are committed by AppKit after this callback
+            // returns. Refresh on the next main-loop turn, then
+            // explicitly update the OpenGL drawable. Without this pass the old
+            // framebuffer size can survive until the next manual window resize.
+            DispatchQueue.main.async { [weak window] in
+                guard let window,
+                      lifetime?.isClosing != true,
+                      !window.inLiveResize,
+                      let contentView = window.contentView else { return }
+                contentView.needsLayout = true
+                contentView.layoutSubtreeIfNeeded()
+                synchronizePlayerSurfaces(in: contentView)
+                contentView.needsDisplay = true
+            }
+        }
+
+        private static func synchronizePlayerSurfaces(in view: NSView) {
+            if let renderView = view as? MPVOpenGLView {
+                renderView.synchronizeDrawableAfterWindowLayout()
+            }
+            view.subviews.forEach(synchronizePlayerSurfaces(in:))
+        }
+    }
+}
+
+enum PlayerWindowMutationPolicy {
+    static func canApply(isInLiveResize: Bool) -> Bool {
+        !isInLiveResize
+    }
+}
+
+enum PlayerWindowAspectPolicy {
+    static func aspectRatio(
+        isLivePlayback: Bool,
+        override: String?,
+        videoWidth: Int,
+        videoHeight: Int
+    ) -> Double? {
+        if let override,
+           let ratio = parsedAspectRatio(override) {
+            return ratio
+        }
+        guard videoWidth > 0, videoHeight > 0 else { return nil }
+        let ratio = Double(videoWidth) / Double(videoHeight)
+        return ratio.isFinite && ratio > 0 ? ratio : nil
+    }
+
+    static func contentSize(
+        current: NSSize,
+        aspectRatio: Double,
+        minimum: NSSize = .zero,
+        maximum: NSSize = NSSize(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.greatestFiniteMagnitude
+        )
+    ) -> NSSize? {
+        guard current.width.isFinite,
+              current.height.isFinite,
+              current.width > 0,
+              current.height > 0,
+              aspectRatio.isFinite,
+              aspectRatio > 0 else { return nil }
+
+        let ratio = CGFloat(aspectRatio)
+        let maximumWidth = min(maximum.width, maximum.height * ratio)
+        guard maximumWidth.isFinite, maximumWidth > 0 else { return nil }
+        let minimumWidth = min(
+            max(minimum.width, minimum.height * ratio),
+            maximumWidth
+        )
+
+        func candidate(width: CGFloat) -> NSSize {
+            let boundedWidth = min(max(width, minimumWidth), maximumWidth)
+            return NSSize(
+                width: boundedWidth,
+                height: boundedWidth / ratio
+            )
+        }
+
+        let preservingWidth = candidate(width: current.width)
+        let preservingHeight = candidate(width: current.height * ratio)
+        func changeScore(_ size: NSSize) -> CGFloat {
+            abs(size.width - current.width) / current.width
+                + abs(size.height - current.height) / current.height
+        }
+        return changeScore(preservingWidth) <= changeScore(preservingHeight)
+            ? preservingWidth
+            : preservingHeight
+    }
+
+    private static func parsedAspectRatio(_ value: String) -> Double? {
+        let parts = value.split(separator: ":")
+        guard parts.count == 2,
+              let width = Double(parts[0]),
+              let height = Double(parts[1]),
+              width.isFinite,
+              height.isFinite,
+              width > 0,
+              height > 0 else { return nil }
+        return width / height
+    }
+}
+
+enum PlayerProgressHoverPolicy {
+    static func fraction(x: CGFloat, width: CGFloat) -> Double? {
+        guard width.isFinite, width > 0, x.isFinite else { return nil }
+        return min(1, max(0, Double(x / width)))
+    }
+
+    static func time(fraction: Double, duration: TimeInterval) -> TimeInterval? {
+        guard fraction.isFinite,
+              duration.isFinite,
+              duration > 0 else { return nil }
+        return min(1, max(0, fraction)) * duration
+    }
+
+    static func tooltipCenterX(
+        fraction: Double,
+        width: CGFloat,
+        tooltipWidth: CGFloat
+    ) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 0 }
+        let half = min(max(tooltipWidth / 2, 0), width / 2)
+        let raw = CGFloat(min(1, max(0, fraction))) * width
+        return min(max(raw, half), width - half)
+    }
+}
+
+enum PlayerTimelinePolicy {
+    static func fraction(value: Double, total: Double) -> Double {
+        guard value.isFinite,
+              total.isFinite,
+              total > 0 else { return 0 }
+        return min(1, max(0, value / total))
+    }
+
+    static func bufferedFraction(percent: Double) -> Double {
+        guard percent.isFinite else { return 0 }
+        return min(1, max(0, percent / 100))
+    }
+
+    static func value(fraction: Double, total: Double) -> Double {
+        guard fraction.isFinite,
+              total.isFinite,
+              total > 0 else { return 0 }
+        return min(1, max(0, fraction)) * total
+    }
+
+    static func fraction(
+        x: CGFloat,
+        width: CGFloat,
+        horizontalInset: CGFloat
+    ) -> Double {
+        guard x.isFinite,
+              width.isFinite,
+              horizontalInset.isFinite else { return 0 }
+        let inset = min(max(horizontalInset, 0), max(width / 2, 0))
+        let trackWidth = width - (inset * 2)
+        guard trackWidth > 0 else { return 0 }
+        return min(1, max(0, Double((x - inset) / trackWidth)))
+    }
+}
+
+private struct PlayerTimelineControl: View {
+    @Binding var value: Double
+    let total: Double
+    let bufferedPercent: Double
+    let accentColor: Color
+    let isEmphasized: Bool
+    let onEditingChanged: (Bool) -> Void
+
+    @State private var isEditing = false
+
+    private let thumbDiameter: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { geometry in
+            let playedFraction = PlayerTimelinePolicy.fraction(
+                value: value,
+                total: total
+            )
+            let bufferedFraction = PlayerTimelinePolicy.bufferedFraction(
+                percent: bufferedPercent
+            )
+            let horizontalInset = thumbDiameter / 2
+            let trackWidth = max(geometry.size.width - thumbDiameter, 0)
+            let trackHeight: CGFloat = isEmphasized ? 6 : 4
+            let playedWidth = trackWidth * CGFloat(playedFraction)
+            let bufferedWidth = trackWidth * CGFloat(bufferedFraction)
+            let thumbX = horizontalInset + playedWidth
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.18))
+                    .frame(width: trackWidth, height: trackHeight)
+                    .offset(x: horizontalInset)
+
+                Capsule()
+                    .fill(Color.white.opacity(0.40))
+                    .frame(width: bufferedWidth, height: trackHeight)
+                    .offset(x: horizontalInset)
+
+                Capsule()
+                    .fill(accentColor)
+                    .frame(width: playedWidth, height: trackHeight)
+                    .offset(x: horizontalInset)
+
+                Circle()
+                    .fill(Color.white)
+                    .overlay {
+                        Circle()
+                            .stroke(accentColor.opacity(0.82), lineWidth: 1.5)
+                    }
+                    .frame(width: thumbDiameter, height: thumbDiameter)
+                    .shadow(color: .black.opacity(0.48), radius: 2, y: 1)
+                    .position(x: thumbX, y: geometry.size.height / 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        if !isEditing {
+                            isEditing = true
+                            onEditingChanged(true)
+                        }
+                        let fraction = PlayerTimelinePolicy.fraction(
+                            x: gesture.location.x,
+                            width: geometry.size.width,
+                            horizontalInset: horizontalInset
+                        )
+                        value = PlayerTimelinePolicy.value(
+                            fraction: fraction,
+                            total: total
+                        )
+                    }
+                    .onEnded { _ in
+                        finishEditing()
+                    }
+            )
+        }
+        .accessibilityElement()
+        .accessibilityLabel(L10n.string("history.playback-progress", fallback: "Playback Progress"))
+        .accessibilityValue(
+            "\(Int((PlayerTimelinePolicy.fraction(value: value, total: total) * 100).rounded()))%"
+        )
+        .accessibilityAdjustableAction { direction in
+            let step = min(max(total * 0.01, 5), 30)
+            switch direction {
+            case .increment:
+                adjustValue(by: step)
+            case .decrement:
+                adjustValue(by: -step)
+            @unknown default:
+                break
+            }
+        }
+        .onDisappear {
+            finishEditing()
+        }
+    }
+
+    private func adjustValue(by offset: Double) {
+        onEditingChanged(true)
+        value = min(max(value + offset, 0), max(total, 0))
+        onEditingChanged(false)
+    }
+
+    private func finishEditing() {
+        guard isEditing else { return }
+        isEditing = false
+        onEditingChanged(false)
+    }
+}
+
+private struct ProgressHoverTrackingView: NSViewRepresentable {
+    let onFractionChange: (Double?) -> Void
+
+    func makeNSView(context: Context) -> ProgressHoverTrackingNSView {
+        let view = ProgressHoverTrackingNSView()
+        view.onFractionChange = onFractionChange
+        return view
+    }
+
+    func updateNSView(
+        _ nsView: ProgressHoverTrackingNSView,
+        context: Context
+    ) {
+        nsView.onFractionChange = onFractionChange
+    }
+}
+
+private final class ProgressHoverTrackingNSView: NSView {
+    var onFractionChange: ((Double?) -> Void)?
+    private var trackingAreaReference: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingAreaReference {
+            removeTrackingArea(trackingAreaReference)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [
+                .activeInKeyWindow,
+                .inVisibleRect,
+                .mouseEnteredAndExited,
+                .mouseMoved
+            ],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaReference = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        publishFraction(for: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        publishFraction(for: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onFractionChange?(nil)
+    }
+
+    // The tracking view observes pointer motion, while the native Slider below
+    // remains responsible for clicks and drag gestures.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    private func publishFraction(for event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        onFractionChange?(
+            PlayerProgressHoverPolicy.fraction(x: point.x, width: bounds.width)
+        )
+    }
+}
+
+private struct PlayerControlHoverEffect: ViewModifier {
+    @State private var isHovering = false
+    let enabled: Bool
+
+    init(enabled: Bool = true) {
+        self.enabled = enabled
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                Color.white.opacity(enabled && isHovering ? 0.14 : 0),
+                in: Circle()
+            )
+            .scaleEffect(enabled && isHovering ? 1.09 : 1)
+            .shadow(
+                color: .black.opacity(0.46),
+                radius: enabled && isHovering ? 3 : 2,
+                y: 1
+            )
+            .animation(
+                .easeOut(duration: 0.13),
+                value: isHovering
+            )
+            .onHover { inside in
+                isHovering = enabled && inside
+            }
+    }
+}
+
+final class WindowConfigurationView: NSView {
+    var onWindowChange: ((NSWindow?) -> Void)?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            onWindowChange?(nil)
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindowChange?(window)
+    }
+}

@@ -31,7 +31,7 @@ import source_audit as audit  # noqa: E402
 ALLOWLIST = Path(__file__).resolve().parent / "allowlist.json"
 PUBLIC_RESULTS = audit.REPORTS / "dynamic_quickjs_results.json"
 PRIVATE_RESULTS = audit.PRIVATE / "dynamic_quickjs"
-DYLIB = audit.ROOT / "OKVideoMac/macOS/OKVideoMac/Vendor/Build/QuickJS/lib/libOKQuickJS.dylib"
+DYLIB = audit.ROOT / "MacBox/macOS/MacBox/Vendor/Build/QuickJS/lib/libOKQuickJS.dylib"
 MAX_RESPONSE = 8 * 1024 * 1024
 
 

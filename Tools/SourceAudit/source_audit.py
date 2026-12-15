@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible, privacy-preserving audit of the installed OKVideoMac sources.
+"""Reproducible, privacy-preserving audit of the installed MacBox sources.
 
 This tool never executes downloaded JavaScript, Jar, Dex, or native code. It only
 extracts persisted configuration, downloads direct code assets, and inspects bytes.
@@ -263,7 +263,7 @@ def preferences_inventory() -> dict[str, Any]:
 def extract(db_path: Path) -> dict[str, Any]:
     ensure_dirs()
     if not db_path.is_file():
-        raise FileNotFoundError(f"OKVideoMac database not found: {db_path}")
+        raise FileNotFoundError(f"MacBox database not found: {db_path}")
     uri = f"file:{urllib.parse.quote(str(db_path))}?mode=ro"
     connection = sqlite3.connect(uri, uri=True)
     connection.row_factory = sqlite3.Row
@@ -400,9 +400,9 @@ def extract(db_path: Path) -> dict[str, Any]:
         "schema_version": "1.0",
         "database_path": "~/Library/Application Support/MacBox/Database/MacBox.sqlite3",
         "configuration_loading_evidence": [
-            "OKVideoMac/macOS/OKVideoMac/App/AppState.swift:252-264",
-            "OKVideoMac/macOS/OKVideoMac/App/AppState.swift:2469-2528",
-            "OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoPersistence/Database/SQLiteStore.swift:122-153",
+            "MacBox/macOS/MacBox/App/AppState.swift:252-264",
+            "MacBox/macOS/MacBox/App/AppState.swift:2469-2528",
+            "MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoPersistence/Database/SQLiteStore.swift:122-153",
         ],
         "configurations": public_configs,
         "live_sources": public_lives,
@@ -448,7 +448,7 @@ def fetch_one(asset: dict[str, Any], previous: dict[str, Any] | None) -> dict[st
             "",
         )
     )
-    request = urllib.request.Request(wire_url, headers={"User-Agent": "OKVideoMac-SourceAudit/1.0", "Accept": "*/*"})
+    request = urllib.request.Request(wire_url, headers={"User-Agent": "MacBox-SourceAudit/1.0", "Accept": "*/*"})
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
             status = getattr(response, "status", 200)

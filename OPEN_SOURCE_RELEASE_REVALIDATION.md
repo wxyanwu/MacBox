@@ -58,7 +58,7 @@ All entries below are classified `ACCEPTED_FOR_RELEASE`.
 - Commits: `00a1194dc0372f880001abcdaaa604d6e8f2e4b5`,
   `f169e2491831359950f771513f6fd2a74f6c0a49`
 - Files: `AppState.swift`, `NodeBundleRuntimeService.swift`,
-  `NodeHTTPSpiderSiteProvider.swift`, `OKVideoMacTests.swift`
+  `NodeHTTPSpiderSiteProvider.swift`, `MacBoxTests.swift`
 - Purpose: coalesce startup, await real readiness, recover stale endpoints, and
   avoid capturing the non-Sendable application environment in the readiness
   closure.
@@ -151,36 +151,36 @@ All entries below are classified `ACCEPTED_FOR_RELEASE`.
 Relative to `ae7fa3d20c2feb46f53758f946d7b18cd239b76a`, the validated source changed:
 
 ```text
-OKVideoMac/Helpers/AndroidDexBridge/app/build.gradle
-OKVideoMac/Helpers/AndroidDexBridge/app/src/main/java/com/okvideomac/dexbridge/BridgeActivity.java
-OKVideoMac/Helpers/AndroidDexBridge/app/src/main/java/com/okvideomac/dexbridge/BridgeServer.java
+MacBox/Helpers/AndroidDexBridge/app/build.gradle
+MacBox/Helpers/AndroidDexBridge/app/src/main/java/com/macbox/dexbridge/BridgeActivity.java
+MacBox/Helpers/AndroidDexBridge/app/src/main/java/com/macbox/dexbridge/BridgeServer.java
 OKVideoMac/README.md
-OKVideoMac/macOS/OKVideoMac/App/AppEnvironment.swift
-OKVideoMac/macOS/OKVideoMac/App/AppState.swift
-OKVideoMac/macOS/OKVideoMac/Docs/BUILDING.md
-OKVideoMac/macOS/OKVideoMac/Docs/COMPATIBILITY.md
-OKVideoMac/macOS/OKVideoMac/Docs/PERFORMANCE.md
-OKVideoMac/macOS/OKVideoMac/Engines/Spider/JavaScriptSpiderSiteProvider.swift
-OKVideoMac/macOS/OKVideoMac/Engines/Spider/NodeBundleRuntimeService.swift
-OKVideoMac/macOS/OKVideoMac/Engines/Spider/NodeHTTPSpiderSiteProvider.swift
-OKVideoMac/macOS/OKVideoMac/Features/Configuration/ConfigurationView.swift
-OKVideoMac/macOS/OKVideoMac/Features/Home/HomeView.swift
-OKVideoMac/macOS/OKVideoMac/Features/Live/LiveView.swift
-OKVideoMac/macOS/OKVideoMac/Features/Settings/SettingsView.swift
-OKVideoMac/macOS/OKVideoMac/OKVideoMac.xcodeproj/project.pbxproj
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoCore/Configuration/ConfigurationLoader.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoCore/Configuration/ConfigurationParser.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoCore/Live/LiveModels.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoCore/Player/PlayerClient.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Sources/OKVideoPersistence/Database/SQLiteStore.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Tests/OKVideoCoreTests/ConfigurationLoaderTests.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Tests/OKVideoCoreTests/XMLTVParserTests.swift
-OKVideoMac/macOS/OKVideoMac/Packages/OKVideoKit/Tests/OKVideoPersistenceTests/SQLiteStoreTests.swift
-OKVideoMac/macOS/OKVideoMac/Player/MPVPlayerClient.swift
-OKVideoMac/macOS/OKVideoMac/Scripts/verify-bundle.sh
-OKVideoMac/macOS/OKVideoMac/Supporting/Info.plist
-OKVideoMac/macOS/OKVideoMac/Tests/OKVideoMacTests.swift
-OKVideoMac/macOS/OKVideoMac/project.yml
+MacBox/macOS/MacBox/App/AppEnvironment.swift
+MacBox/macOS/MacBox/App/AppState.swift
+MacBox/macOS/MacBox/Docs/BUILDING.md
+MacBox/macOS/MacBox/Docs/COMPATIBILITY.md
+MacBox/macOS/MacBox/Docs/PERFORMANCE.md
+MacBox/macOS/MacBox/Engines/Spider/JavaScriptSpiderSiteProvider.swift
+MacBox/macOS/MacBox/Engines/Spider/NodeBundleRuntimeService.swift
+MacBox/macOS/MacBox/Engines/Spider/NodeHTTPSpiderSiteProvider.swift
+MacBox/macOS/MacBox/Features/Configuration/ConfigurationView.swift
+MacBox/macOS/MacBox/Features/Home/HomeView.swift
+MacBox/macOS/MacBox/Features/Live/LiveView.swift
+MacBox/macOS/MacBox/Features/Settings/SettingsView.swift
+MacBox/macOS/MacBox/MacBox.xcodeproj/project.pbxproj
+MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoCore/Configuration/ConfigurationLoader.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoCore/Configuration/ConfigurationParser.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoCore/Live/LiveModels.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoCore/Player/PlayerClient.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Sources/OKVideoPersistence/Database/SQLiteStore.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Tests/OKVideoCoreTests/ConfigurationLoaderTests.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Tests/OKVideoCoreTests/XMLTVParserTests.swift
+MacBox/macOS/MacBox/Packages/OKVideoKit/Tests/OKVideoPersistenceTests/SQLiteStoreTests.swift
+MacBox/macOS/MacBox/Player/MPVPlayerClient.swift
+MacBox/macOS/MacBox/Scripts/verify-bundle.sh
+MacBox/macOS/MacBox/Supporting/Info.plist
+MacBox/macOS/MacBox/Tests/MacBoxTests.swift
+MacBox/macOS/MacBox/project.yml
 ```
 
 This report is the only additional file in the report commit.
@@ -354,7 +354,7 @@ product defect.
 ## 14. Build
 
 - Source commit: `f169e2491831359950f771513f6fd2a74f6c0a49`
-- Command: `OKVideoMac/macOS/OKVideoMac/Scripts/package-app.sh --mode local`
+- Command: `MacBox/macOS/MacBox/Scripts/package-app.sh --mode local`
   with isolated DerivedData/artifact paths and offline source-release cache.
 - Result: clean Xcode Release build PASS; Android Release APK PASS.
 - App: `/private/tmp/okvideomac-revalidation-f169e249/Artifacts/OKVideoMac.app`

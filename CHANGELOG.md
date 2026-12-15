@@ -1,6 +1,10 @@
 # Changelog
 
-## [1.1.3] - 2026-10-09
+## [1.1.3] - 2026-12-15
+
+- Share detail requests between the source picker and playback page. Keep resolved direct loads on the player timeout.
+- Buffer up to two consecutive HLS episodes, reuse in-flight requests and recover eligible failed routes using a matched episode.
+- Measure outro skips by remaining time, including seeks into the outro. Improve SDR mapping, Android startup and search scheduling.
 
 - Adopt the independent `com.MacBox.MacBox` macOS identity and `MacBox` data directories.
 - Start with fresh subscriptions, preferences and Android login data; previous OKVideoMac state is not imported.

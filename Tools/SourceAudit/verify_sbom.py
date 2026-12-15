@@ -42,8 +42,8 @@ def main() -> None:
     args = parser.parse_args()
     app = Path(args.app).resolve()
     sbom = Path(args.sbom_dir).resolve()
-    mac = json.loads((sbom / "OKVideoMac-macOS.spdx.json").read_text(encoding="utf-8"))
-    android = json.loads((sbom / "OKVideoMac-Android.spdx.json").read_text(encoding="utf-8"))
+    mac = json.loads((sbom / "MacBox-macOS.spdx.json").read_text(encoding="utf-8"))
+    android = json.loads((sbom / "MacBox-Android.spdx.json").read_text(encoding="utf-8"))
     declared_paths = {package["packageFileName"] for package in mac["packages"]}
     actual_paths = macho_paths(app)
     if actual_paths != declared_paths:
@@ -55,7 +55,7 @@ def main() -> None:
         raise SystemExit(f"Expected 29 Mach-O objects, found {len(actual_paths)}")
     for package in mac["packages"]:
         relative = package["packageFileName"]
-        if relative == "Contents/MacOS/OKVideoMac":
+        if relative == "Contents/MacOS/MacBox":
             if package.get("checksums"):
                 raise SystemExit("Main executable hash must avoid the outer-signature cycle")
             continue

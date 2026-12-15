@@ -1,0 +1,247 @@
+name: MacBox
+options:
+  minimumXcodeGenVersion: 2.38.0
+  developmentLanguage: en
+  deploymentTarget:
+    macOS: "12.0"
+  createIntermediateGroups: true
+
+packages:
+  OKVideoKit:
+    path: Packages/OKVideoKit
+  AndroidRuntimeKit:
+    path: Packages/AndroidRuntimeKit
+
+settings:
+  base:
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: true
+    MACOSX_DEPLOYMENT_TARGET: "12.0"
+    SWIFT_VERSION: "5.7"
+    CLANG_ENABLE_MODULES: true
+    MARKETING_VERSION: 1.1.3
+    CURRENT_PROJECT_VERSION: 125
+
+targets:
+  MacBoxRelauncher:
+    type: tool
+    platform: macOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: Relauncher
+      - path: App/RelaunchParentExitMonitor.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBox.Relauncher
+        PRODUCT_NAME: MacBoxRelauncher
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: true
+
+  MacBox:
+    type: application
+    platform: macOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: App
+      - path: Features
+      - path: Engines
+      - path: Player
+      - path: Resources
+        buildPhase: resources
+      - path: ../../LICENSE
+        buildPhase: resources
+      - path: ../../NOTICE.md
+        buildPhase: resources
+      - path: Docs/THIRD_PARTY_LICENSES.md
+        buildPhase: resources
+      - path: Docs/LEGAL_AND_SECURITY.md
+        buildPhase: resources
+    info:
+      path: Supporting/Info.plist
+      properties:
+        CFBundleDisplayName: MacBox
+        CFBundleName: MacBox
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.entertainment
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSMultipleInstancesProhibited: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSHumanReadableCopyright: "Based on OKVideoMac. Copyright © 2026 Yao Lin. MacBox independently maintained by wxyanwu."
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: FongMi Configuration
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.json
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.MacBox.configuration
+            UTTypeDescription: FongMi Configuration
+            UTTypeConformsTo:
+              - public.json
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - json
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.MacBox.backup
+            UTTypeDescription: MacBox Portable Backup
+            UTTypeConformsTo:
+              - public.json
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - macboxbackup
+              public.mime-type:
+                - application/vnd.macbox.backup+json
+    postBuildScripts:
+      - name: Embed app relaunch helper
+        script: |
+          RELAUNCHER_SOURCE="${BUILT_PRODUCTS_DIR}/MacBoxRelauncher"
+          HELPERS_DIR="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          if [[ ! -x "${RELAUNCHER_SOURCE}" ]]; then
+            echo "App relaunch helper is missing: ${RELAUNCHER_SOURCE}" >&2
+            exit 1
+          fi
+          mkdir -p "${HELPERS_DIR}"
+          cp "${RELAUNCHER_SOURCE}" "${HELPERS_DIR}/MacBoxRelauncher"
+          chmod 755 "${HELPERS_DIR}/MacBoxRelauncher"
+      - name: Embed Android Java/Dex bridge
+        script: |
+          BRIDGE_APK="${SRCROOT}/../../Helpers/AndroidDexBridge/app/build/outputs/apk/release/app-release.apk"
+          if [[ -f "${BRIDGE_APK}" ]]; then
+            RESOURCES_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+            mkdir -p "${RESOURCES_DIR}"
+            cp "${BRIDGE_APK}" "${RESOURCES_DIR}/AndroidDexBridge-release.apk"
+          fi
+      - name: Embed optional libmpv runtime
+        script: |
+          BUILD_ROOT="${MACBOX_BUILD_ROOT:-${SRCROOT}/Vendor/Build}"
+          MPV_ROOT="${BUILD_ROOT}/libmpv"
+          if [[ ! -d "${MPV_ROOT}" ]]; then
+            MPV_ROOT="${SRCROOT}/Vendor/Build/libmpv"
+          fi
+          MPV_SOURCE="$(find "${MPV_ROOT}" -name 'libmpv*.dylib' -type f | head -n 1)"
+          MPV_BRIDGE="${MPV_ROOT}/lib/libOKMPVBridge.dylib"
+          if [[ -n "${MPV_SOURCE}" && -f "${MPV_BRIDGE}" ]]; then
+            FRAMEWORKS_DIR="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+            LICENSES_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Licenses"
+            mkdir -p "${FRAMEWORKS_DIR}"
+            mkdir -p "${LICENSES_DIR}"
+            cp "${MPV_SOURCE}" "${FRAMEWORKS_DIR}/libmpv.dylib"
+            cp "${MPV_BRIDGE}" "${FRAMEWORKS_DIR}/libOKMPVBridge.dylib"
+            cp "${MPV_ROOT}/licenses/"* "${LICENSES_DIR}/"
+          fi
+      - name: Embed optional QuickJS runtime
+        script: |
+          BUILD_ROOT="${MACBOX_BUILD_ROOT:-${SRCROOT}/Vendor/Build}"
+          QUICKJS_ROOT="${BUILD_ROOT}/QuickJS"
+          if [[ ! -d "${QUICKJS_ROOT}" ]]; then
+            QUICKJS_ROOT="${SRCROOT}/Vendor/Build/QuickJS"
+          fi
+          QUICKJS_SOURCE="${QUICKJS_ROOT}/lib/libOKQuickJS.dylib"
+          if [[ -f "${QUICKJS_SOURCE}" ]]; then
+            FRAMEWORKS_DIR="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+            LICENSES_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Licenses"
+            QUICKJS_DESTINATION="${FRAMEWORKS_DIR}/libOKQuickJS.dylib"
+            mkdir -p "${FRAMEWORKS_DIR}"
+            mkdir -p "${LICENSES_DIR}"
+            rm -f "${QUICKJS_DESTINATION}"
+            cp "${QUICKJS_SOURCE}" "${QUICKJS_DESTINATION}"
+            cp "${QUICKJS_ROOT}/LICENSE" "${LICENSES_DIR}/QuickJS-MIT.txt"
+          fi
+      - name: Embed optional Node runtime
+        script: |
+          NODE_SOURCE="${MACBOX_NODE_RUNTIME:-}"
+          if [[ -z "${NODE_SOURCE}" ]]; then
+            NODE_SOURCE="$(command -v node || true)"
+          fi
+          if [[ ! -x "${NODE_SOURCE}" ]]; then
+            if [[ "${CONFIGURATION}" == "Release" ]]; then
+              echo "Node runtime not found. Set MACBOX_NODE_RUNTIME to the supported Node executable." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          while [[ -L "${NODE_SOURCE}" ]]; do
+            NODE_LINK="$(readlink "${NODE_SOURCE}")"
+            if [[ "${NODE_LINK}" == /* ]]; then
+              NODE_SOURCE="${NODE_LINK}"
+            else
+              NODE_SOURCE="$(cd "$(dirname "${NODE_SOURCE}")" && pwd)/${NODE_LINK}"
+            fi
+          done
+          NODE_SOURCE="$(cd "$(dirname "${NODE_SOURCE}")" && pwd)/$(basename "${NODE_SOURCE}")"
+          NODE_ROOT="$(cd "$(dirname "${NODE_SOURCE}")/.." && pwd)"
+          NODE_VERSION="$("${NODE_SOURCE}" --version 2>/dev/null || true)"
+          if [[ "${NODE_VERSION}" != v22.* ]]; then
+            if [[ "${CONFIGURATION}" == "Release" ]]; then
+              echo "Unsupported Node runtime ${NODE_VERSION:-unknown}. Provide Node 22 with MACBOX_NODE_RUNTIME." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          if [[ ! -f "${NODE_ROOT}/LICENSE" ]]; then
+            if [[ "${CONFIGURATION}" == "Release" ]]; then
+              echo "Node license not found at ${NODE_ROOT}/LICENSE. Provide a complete Node 22 distribution with MACBOX_NODE_RUNTIME." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          RESOURCES_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          NODE_DIR="${RESOURCES_DIR}/NodeRuntime"
+          LICENSES_DIR="${RESOURCES_DIR}/Licenses"
+          mkdir -p "${NODE_DIR}" "${LICENSES_DIR}"
+          cp "${NODE_SOURCE}" "${NODE_DIR}/node"
+          chmod 755 "${NODE_DIR}/node"
+          cp "${NODE_ROOT}/LICENSE" "${LICENSES_DIR}/Node.js-LICENSE.txt"
+    dependencies:
+      - target: MacBoxRelauncher
+        link: false
+        embed: false
+      - package: OKVideoKit
+        product: OKVideoCore
+      - package: OKVideoKit
+        product: OKVideoPersistence
+      - package: AndroidRuntimeKit
+        product: AndroidRuntimeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBox
+        PRODUCT_NAME: MacBox
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_STYLE: Automatic
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: Supporting/MacBox.dev.entitlements
+          ENABLE_HARDENED_RUNTIME: false
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Supporting/MacBox.release.entitlements
+          ENABLE_HARDENED_RUNTIME: true
+
+  MacBoxTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: Tests
+    dependencies:
+      - target: MacBox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.MacBox.MacBoxTests
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  MacBox:
+    build:
+      targets:
+        MacBox: all
+        MacBoxTests: [test]
+    test:
+      gatherCoverageData: true
+      targets:
+        - MacBoxTests
+    run:
+      config: Debug
+    archive:
+      config: Release

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inventory and provenance-classify every Mach-O in an OKVideoMac bundle."""
+"""Inventory and provenance-classify every Mach-O in an MacBox bundle."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ FFMPEG_OUTPUTS = {
 }
 
 COMPONENTS = {
-    "OKVideoMac": ("OKVideoMac", "0.3.41 (62)", "project Git commit", None, "A", "Xcode Release recipe verified"),
-    "OKVideoMacRelauncher": ("OKVideoMacRelauncher", "project", "project Git commit", None, "A", "Swift Release recipe verified"),
+    "MacBox": ("MacBox", "0.3.41 (62)", "project Git commit", None, "A", "Xcode Release recipe verified"),
+    "MacBoxRelauncher": ("MacBoxRelauncher", "project", "project Git commit", None, "A", "Swift Release recipe verified"),
     "libOKMPVBridge.dylib": ("OKMPVBridge", "project", "project Git commit", None, "A", "source and clang recipe verified with bridge smoke"),
     "libOKQuickJS.dylib": ("QuickJS + OKQuickJSBridge", "2025-09-13-2", "quickjs-2025-09-13-2.tar.xz", "996c6b5018fc955ad4d06426d0e9cb713685a00c825aa5c0418bd53f7df8b0b4", "A", "exact source, locked recipe, rebuild and smoke verified"),
     "libmpv.dylib": ("mpv", "0.41.0", "mpv-v0.41.0.tar.gz + project patch", "ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209", "A", "exact source/patch, Meson recipe, rebuild and ABI smoke verified"),
@@ -167,7 +167,7 @@ def main() -> int:
     counts = {level: sum(item["provenance_level"] == level for item in entries) for level in "ABCD"}
     result = {
         "schema": 1,
-        "release": "OKVideoMac 0.3.41 (62)",
+        "release": "MacBox 0.3.41 (62)",
         "audit_date": "2026-08-13",
         "app_sha_scope": "individual Mach-O files; bundle xattrs excluded",
         "macho_count": len(entries),

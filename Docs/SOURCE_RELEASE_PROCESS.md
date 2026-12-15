@@ -7,7 +7,7 @@
 > do not rewrite signed assets or build-time source/notes snapshots. The v0.6.0 set is unchanged.
 
 Each formal OKVideoMac binary must be published with a source set produced by
-`macOS/OKVideoMac/Scripts/create-source-release.sh` from the exact release Git
+`macOS/MacBox/Scripts/create-source-release.sh` from the exact release Git
 commit. Moving branches and `latest` URLs are not corresponding-source links.
 
 For the formal 0.6.1 release (Build 101), the required public artifact set is:
@@ -76,12 +76,12 @@ older binary from being attached to a newer source set.
 Example:
 
 ```sh
-OKVideoMac/macOS/OKVideoMac/Scripts/create-source-release.sh \
+MacBox/macOS/MacBox/Scripts/create-source-release.sh \
   --output-dir /path/to/release \
   --cache-dir /path/to/verified-source-cache \
   --commit HEAD
 
-OKVideoMac/macOS/OKVideoMac/Scripts/create-source-release.sh \
+MacBox/macOS/MacBox/Scripts/create-source-release.sh \
   --output-dir /path/to/release \
   --cache-dir /path/to/verified-source-cache \
   --commit HEAD \

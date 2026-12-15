@@ -18,7 +18,7 @@ MacBox is maintained and released independently and is not an official upstream 
 
 ## Current status
 
-- Current app version: 1.1.3 (Build 107)
+- Current app version: 1.1.3 (Build 125)
 - Upstream baseline: OKVideoMac 0.6.1, commit `9970e2c`.
 - Product branch: `main`. The application and installers are named MacBox with independent version numbering; a new MacBox icon is included.
 - Development and device validation currently focus on Apple Silicon Macs; the minimum deployment target is macOS 12.0.
@@ -47,7 +47,7 @@ Current builds are locally verified Release builds with ad-hoc signing. They are
 Developer ID signed or Apple-notarized upstream releases. Upstream downloads do not contain
 this project's modifications.
 
-[Download MacBox 1.1.2 for Apple Silicon Macs](https://github.com/wxyanwu/MacBox/releases/download/v1.1.2/MacBox-1.1.2.dmg) · [Release notes, checksums, and corresponding source](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.2)
+[Download MacBox 1.1.3 for Apple Silicon Macs](https://github.com/wxyanwu/MacBox/releases/download/v1.1.3/MacBox-1.1.3.dmg) · [Release notes, checksums, and corresponding source](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.3)
 
 1. Use a Release build made from this project.
 2. Import your own TVBox configuration in Settings → VOD Sources; manage live sources in Settings → Live Sources.
@@ -55,9 +55,13 @@ this project's modifications.
 4. Select a provider, search or browse, and choose a playback line and episode.
 
 Android components are not fully bundled for offline installation. Initial setup requires
-network downloads and acceptance of the component licenses. The upstream internal Bundle ID
-and data directories remain in use to preserve subscriptions, preferences, and history;
-upstream and modified builds should not be treated as two apps with isolated data.
+network downloads and acceptance of the component licenses.
+**Upgrading from 1.1.2 or earlier** — MacBox now uses its own app identifier and data directory.
+Save your configuration before upgrading. Reimport subscriptions and sign in to cloud providers again.
+The app does not import earlier history or preferences. Existing MacBox 1.1.3 builds share the same data directory.
+
+With autoplay enabled, MacBox can request media from a previously used source in the source picker
+and buffer up to two following episodes on compatible playlists. Private mode disables this preloading.
 
 ## Development and provenance
 
@@ -65,13 +69,13 @@ upstream and modified builds should not be treated as two apps with isolated dat
 - Upstream repository: [yaolin-dev/OKVideoMac](https://github.com/yaolin-dev/OKVideoMac).
 - `origin` is the independently maintained repository; `upstream` tracks the original project.
   Existing Git history and attribution are retained.
-- [Build instructions](OKVideoMac/macOS/OKVideoMac/Docs/BUILDING.md)
-- [Architecture](OKVideoMac/macOS/OKVideoMac/Docs/ARCHITECTURE.md)
-- [Android compatibility setup](OKVideoMac/macOS/OKVideoMac/Docs/ANDROID_BRIDGE_SETUP_zh-CN.md)
+- [Build instructions](MacBox/macOS/MacBox/Docs/BUILDING.md)
+- [Architecture](MacBox/macOS/MacBox/Docs/ARCHITECTURE.md)
+- [Android compatibility setup](MacBox/macOS/MacBox/Docs/ANDROID_BRIDGE_SETUP_zh-CN.md)
 - [Android storage and uninstall](Docs/ANDROID_MANAGED_UNINSTALL.md)
 - [Historical changelog](CHANGELOG.md)
 
-Source directories, the Xcode project, and some technical documentation retain the OKVideoMac name.
+The app, Xcode scheme and executable are named MacBox. The test target is MacBoxTests.
 Historical releases, screenshots, and validation reports describe their recorded versions;
 they are not automatically release or validation claims for the current MacBox project.
 
@@ -87,6 +91,6 @@ Upstream-owned code is licensed under [GPL-3.0-only](LICENSE); this project cont
 Copyright and license notices for Yao Lin, other contributors, and third-party components are retained.
 Renaming the product does not change ownership of the original code.
 
-See [source and modification notices](OKVideoMac/NOTICE.md),
-[third-party notices](OKVideoMac/THIRD_PARTY_NOTICES.md), and
+See [source and modification notices](MacBox/NOTICE.md),
+[third-party notices](MacBox/THIRD_PARTY_NOTICES.md), and
 [binary/source mappings](Docs/BINARY_SOURCE_MAPPING.md).

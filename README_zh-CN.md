@@ -16,7 +16,7 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 
 ## 当前状态
 
-- 当前应用版本：1.1.3（Build 107）
+- 当前应用版本：1.1.3（Build 125）
 - 上游代码基线：OKVideoMac 0.6.1，提交 `9970e2c`。
 - 产品分支：`main`。应用及安装包名称为 MacBox，使用独立版本号；使用独立的 MacBox 图标。
 - 当前开发及实际验收以 Apple Silicon（M 系列）Mac 为主，最低部署目标为 macOS 12.0。
@@ -44,7 +44,7 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 本项目当前使用经过本地验证的 Release 构建，采用 ad-hoc 签名。
 它不是上游 Developer ID 签名及 Apple 公证的安装包；上游下载页提供的也不是本项目修改版。
 
-[下载 MacBox 1.1.2（Apple Silicon Mac）](https://github.com/wxyanwu/MacBox/releases/download/v1.1.2/MacBox-1.1.2.dmg) · [发布说明、校验文件与对应源码](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.2)
+[下载 MacBox 1.1.3（Apple Silicon Mac）](https://github.com/wxyanwu/MacBox/releases/download/v1.1.3/MacBox-1.1.3.dmg) · [发布说明、校验文件与对应源码](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.3)
 
 1. 使用本项目构建的 Release 应用。
 2. 在“设置 → 点播片源”导入你自己的 TVBox 配置；直播来源在“设置 → 直播源”管理。
@@ -52,20 +52,23 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 4. 选择站点，搜索或浏览内容，再选择线路和集数播放。
 
 Android 兼容组件不是完整内置于 App 的离线资源；首次安装需要联网下载并接受相关组件许可。
-当前仍保留上游内部 Bundle ID 和数据目录，以延续已有订阅、偏好与观看记录；原版和修改版不应视为数据互相隔离的两个应用。
+
+**从 1.1.2 或更早版本升级** 请先保存订阅配置。1.1.3 使用独立的应用标识和数据目录，需要重新导入订阅、登录网盘。旧版的观看历史和偏好不会自动导入。已使用 1.1.3 的用户继续使用现有 MacBox 数据。
+
+开启自动连播后，打开来源列表可能会向此前看过的来源请求媒体。兼容的剧集可提前缓冲后续两集。无痕模式关闭这类预载。
 
 ## 开发与项目来源
 
 - 本项目仓库：[wxyanwu/MacBox](https://github.com/wxyanwu/MacBox)。
 - 上游仓库：[yaolin-dev/OKVideoMac](https://github.com/yaolin-dev/OKVideoMac)。
 - `origin` 用于本项目维护，`upstream` 用于跟踪原项目；保留原有 Git 历史和归属信息。
-- [构建说明](OKVideoMac/macOS/OKVideoMac/Docs/BUILDING.md)
-- [架构说明](OKVideoMac/macOS/OKVideoMac/Docs/ARCHITECTURE.md)
-- [Android 兼容环境](OKVideoMac/macOS/OKVideoMac/Docs/ANDROID_BRIDGE_SETUP_zh-CN.md)
+- [构建说明](MacBox/macOS/MacBox/Docs/BUILDING.md)
+- [架构说明](MacBox/macOS/MacBox/Docs/ARCHITECTURE.md)
+- [Android 兼容环境](MacBox/macOS/MacBox/Docs/ANDROID_BRIDGE_SETUP_zh-CN.md)
 - [运行环境存储与卸载](Docs/ANDROID_MANAGED_UNINSTALL.md)
 - [历史更新记录](CHANGELOG.md)
 
-源码目录、工程名及部分技术文档仍使用 OKVideoMac。历史发布说明、截图和验收数据描述其记录时的版本，
+应用、Xcode 工程和可执行文件统一为 MacBox，测试目标为 MacBoxTests。历史发布说明、截图和验收数据描述其记录时的版本，
 不能自动当作 MacBox 当前版本的发布或验收结论。
 
 ## 内容与隐私
@@ -78,5 +81,5 @@ MacBox 不内置影视订阅、媒体资源、账号、Cookie、解析服务或 
 原项目自有代码采用 [GPL-3.0-only](LICENSE)，本项目基于该许可继续维护。
 保留原作者 Yao Lin、其他贡献者及第三方组件的版权和许可证；更名不改变原代码的归属。
 
-详见 [来源与修改声明](OKVideoMac/NOTICE.md)、[第三方声明](OKVideoMac/THIRD_PARTY_NOTICES.md)
+详见 [来源与修改声明](MacBox/NOTICE.md)、[第三方声明](MacBox/THIRD_PARTY_NOTICES.md)
 和 [二进制与源码对应关系](Docs/BINARY_SOURCE_MAPPING.md)。

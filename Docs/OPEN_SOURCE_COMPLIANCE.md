@@ -10,10 +10,10 @@ and other third-party material continues under its original terms.
 The baseline legal audit is `Docs/THIRD_PARTY_LICENSE_AUDIT.md`. The maintained
 release materials are:
 
-- `OKVideoMac/NOTICE.md` — project source and copied-source disclosure;
-- `OKVideoMac/THIRD_PARTY_NOTICES.md` — authoritative App component index;
-- `OKVideoMac/THIRD_PARTY_LICENSES/` — exact license/NOTICE texts;
-- `OKVideoMac/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md` — APK graph;
+- `MacBox/NOTICE.md` — project source and copied-source disclosure;
+- `MacBox/THIRD_PARTY_NOTICES.md` — authoritative App component index;
+- `MacBox/THIRD_PARTY_LICENSES/` — exact license/NOTICE texts;
+- `MacBox/Helpers/AndroidDexBridge/THIRD_PARTY_NOTICES.md` — APK graph;
 - `Docs/SOURCE_PROVENANCE_MANIFEST.md` — versions, hashes, inputs, outputs;
 - `Docs/BINARY_SOURCE_MAPPING.md` — immutable binary-to-source answers; and
 - `Docs/OPEN_SOURCE_P0_STATUS.md` — unresolved release blockers;

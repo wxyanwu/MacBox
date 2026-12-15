@@ -112,7 +112,7 @@ untouched. This closure report is the tracked final P1 disposition.
 ## Files Changed by P1 Closure
 
 - `OKVideoMac/README.md`
-- `OKVideoMac/macOS/OKVideoMac/Docs/BUILDING.md`
+- `MacBox/macOS/MacBox/Docs/BUILDING.md`
 - `CONTRIBUTING.md`
 - `SECURITY.md`
 - `.github/ISSUE_TEMPLATE/bug_report.md`
@@ -192,7 +192,7 @@ valid `notarytool` keychain profile, run from the clean frozen release commit:
 ```bash
 export DEVELOPER_ID_APPLICATION='Developer ID Application: <legal name> (<TEAM_ID>)'
 export OKVIDEOMAC_NOTARY_PROFILE='<notarytool-keychain-profile>'
-OKVideoMac/macOS/OKVideoMac/Scripts/package-app.sh \
+MacBox/macOS/MacBox/Scripts/package-app.sh \
   --mode distribution \
   --notarize
 ```

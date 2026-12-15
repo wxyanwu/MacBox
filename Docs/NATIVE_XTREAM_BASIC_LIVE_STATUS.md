@@ -1,6 +1,6 @@
 # Native Xtream Basic Live — 阶段交接
 
-> 历史审计记录：以下结论描述 2026-09-08 当时的阶段，不能替代 0.6.0 发布验收。共享播放器所有权及 Native Live 网络保护已实施；`info: []` 缺陷已由 0.6.0 的 empty-VOD 回归修复。当前能力见 [兼容矩阵](../OKVideoMac/macOS/OKVideoMac/Docs/COMPATIBILITY.md)。
+> 历史审计记录：以下结论描述 2026-09-08 当时的阶段，不能替代 0.6.0 发布验收。共享播放器所有权及 Native Live 网络保护已实施；`info: []` 缺陷已由 0.6.0 的 empty-VOD 回归修复。当前能力见 [兼容矩阵](../MacBox/macOS/MacBox/Docs/COMPATIBILITY.md)。
 
 更新：2026-09-08。**Phase 1–4 实现、自动回归、Debug/Release 黑盒与本地 Release 包验证已完成；
 验证通过的 Release 已安装到桌面，最终 Keychain 授权、账号切换、冷启动与 Live 回退复测均通过。**

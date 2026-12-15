@@ -25,7 +25,7 @@ Run the guarded test script against a copy; its destination is restricted to
 an explicit App below `/private/tmp`:
 
 ```sh
-OKVideoMac/macOS/OKVideoMac/Scripts/test-lgpl-replacement.sh \
+MacBox/macOS/MacBox/Scripts/test-lgpl-replacement.sh \
   SOURCE.app libavutil.59.dylib REPLACEMENT.dylib \
   /private/tmp/OKVideoMac-LGPL-ReplacementTest.app
 ```
