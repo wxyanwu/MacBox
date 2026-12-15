@@ -18,7 +18,7 @@ MacBox is maintained and released independently and is not an official upstream 
 
 ## Current status
 
-- Current app version: 1.1.3 (Build 125)
+- Current app version: 1.1.4 (Build 126)
 - Upstream baseline: OKVideoMac 0.6.1, commit `9970e2c`.
 - Product branch: `main`. The application and installers are named MacBox with independent version numbering; a new MacBox icon is included.
 - Development and device validation currently focus on Apple Silicon Macs; the minimum deployment target is macOS 12.0.
@@ -47,7 +47,7 @@ Current builds are locally verified Release builds with ad-hoc signing. They are
 Developer ID signed or Apple-notarized upstream releases. Upstream downloads do not contain
 this project's modifications.
 
-[Download MacBox 1.1.3 for Apple Silicon Macs](https://github.com/wxyanwu/MacBox/releases/download/v1.1.3/MacBox-1.1.3.dmg) · [Release notes, checksums, and corresponding source](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.3)
+[Download MacBox 1.1.4 for Apple Silicon Macs](https://github.com/wxyanwu/MacBox/releases/download/v1.1.4/MacBox-1.1.4.dmg) · [Release notes, checksums, and corresponding source](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.4)
 
 1. Use a Release build made from this project.
 2. Import your own TVBox configuration in Settings → VOD Sources; manage live sources in Settings → Live Sources.
@@ -61,7 +61,7 @@ Save your configuration before upgrading. Reimport subscriptions and sign in to 
 The app does not import earlier history or preferences. Existing MacBox 1.1.3 builds share the same data directory.
 
 With autoplay enabled, MacBox can request media from a previously used source in the source picker
-and buffer up to two following episodes on compatible playlists. Private mode disables this preloading.
+and buffer up to three following episodes on compatible playlists. Private mode disables this preloading.
 
 ## Development and provenance
 

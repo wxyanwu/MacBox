@@ -1514,13 +1514,18 @@ struct PlayerView: View {
 
                     if state.currentPlaybackEpisode != nil, !state.isLivePlayback {
                         panelDivider
-                        EpisodeSkipControls(
-                            settings: state.episodeSkipSettings,
-                            snapshot: state.playerSnapshot
-                        ) { intro, outro in
-                            Task { await state.setEpisodeSkipSeconds(intro: intro, outroRemaining: outro) }
+                        if state.hasEpisodeSkipSettings {
+                            EpisodeSkipControls(
+                                settings: state.episodeSkipSettings,
+                                snapshot: state.playerSnapshot
+                            ) { intro, outro in
+                                Task { await state.setEpisodeSkipSeconds(intro: intro, outroRemaining: outro) }
+                            }
+                            .disabled(!state.canSeekPlayback)
+                        } else {
+                            ProgressView(L10n.string("player.status.loading", fallback: "Loading"))
+                                .controlSize(.small)
                         }
-                        .disabled(!state.canSeekPlayback)
                         panelDivider
                     }
 
@@ -1859,6 +1864,7 @@ struct PlayerView: View {
     }
 
     private var isFailed: Bool {
+        if state.isTryingPlaybackBackup { return false }
         if state.isLivePlayback,
            state.isRecoveringLivePlayback || state.hasExhaustedLivePlayback {
             return false

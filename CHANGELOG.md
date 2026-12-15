@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.4] - 2026-12-15
+
+- Start the first eligible load immediately and refill up to three consecutive HLS episodes during playback.
+- Look beyond a numbered first source for an exact previously watched direct preview. Keep showing retry progress while checking a backup.
+- Retain skip settings across episodes of the same title and show loading while reading a different title.
+
 ## [1.1.3] - 2026-12-15
 
 - Share detail requests between the source picker and playback page. Keep resolved direct loads on the player timeout.

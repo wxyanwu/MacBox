@@ -16,7 +16,7 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 
 ## 当前状态
 
-- 当前应用版本：1.1.3（Build 125）
+- 当前应用版本：1.1.4（Build 126）
 - 上游代码基线：OKVideoMac 0.6.1，提交 `9970e2c`。
 - 产品分支：`main`。应用及安装包名称为 MacBox，使用独立版本号；使用独立的 MacBox 图标。
 - 当前开发及实际验收以 Apple Silicon（M 系列）Mac 为主，最低部署目标为 macOS 12.0。
@@ -44,7 +44,7 @@ OKVideoMac 是代码来源，Android TVBox 是兼容目标；MacBox 与上游独
 本项目当前使用经过本地验证的 Release 构建，采用 ad-hoc 签名。
 它不是上游 Developer ID 签名及 Apple 公证的安装包；上游下载页提供的也不是本项目修改版。
 
-[下载 MacBox 1.1.3（Apple Silicon Mac）](https://github.com/wxyanwu/MacBox/releases/download/v1.1.3/MacBox-1.1.3.dmg) · [发布说明、校验文件与对应源码](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.3)
+[下载 MacBox 1.1.4（Apple Silicon Mac）](https://github.com/wxyanwu/MacBox/releases/download/v1.1.4/MacBox-1.1.4.dmg) · [发布说明、校验文件与对应源码](https://github.com/wxyanwu/MacBox/releases/tag/v1.1.4)
 
 1. 使用本项目构建的 Release 应用。
 2. 在“设置 → 点播片源”导入你自己的 TVBox 配置；直播来源在“设置 → 直播源”管理。
@@ -55,7 +55,7 @@ Android 兼容组件不是完整内置于 App 的离线资源；首次安装需�
 
 **从 1.1.2 或更早版本升级** 请先保存订阅配置。1.1.3 使用独立的应用标识和数据目录，需要重新导入订阅、登录网盘。旧版的观看历史和偏好不会自动导入。已使用 1.1.3 的用户继续使用现有 MacBox 数据。
 
-开启自动连播后，打开来源列表可能会向此前看过的来源请求媒体。兼容的剧集可提前缓冲后续两集。无痕模式关闭这类预载。
+开启自动连播后，打开来源列表可能会向此前看过的来源请求媒体。兼容的剧集可提前缓冲后续最多三集。无痕模式关闭这类预载。
 
 ## 开发与项目来源
 

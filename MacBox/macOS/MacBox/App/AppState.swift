@@ -2133,6 +2133,23 @@ enum SearchProviderSelectionPolicy {
         return cluster
     }
 
+    // A numbered route can lead the picker even when another source in
+    // the same group has a reusable HLS history. Prepare at most one card.
+    static func directPreview(
+        _ cluster: SearchResultCluster, history: [HistoryRecord], configurationID: UUID
+    ) -> (VideoSummary, String)? {
+        for card in cluster.sources where card.resolvedContentKind == .media
+            && !card.isFolder && card.action?.isEmpty != false {
+            if let record = history.first(where: {
+                $0.configurationID == configurationID && $0.siteKey == card.siteKey
+                    && $0.videoID == card.videoID && $0.title == card.title && $0.duration > 0
+            }), let flag = record.sourceName, flag.lowercased().hasSuffix("m3u8") {
+                return (card, flag)
+            }
+        }
+        return nil
+    }
+
     static func bridgeOrder(count: Int) -> [Int] {
         guard count > bridgeSearchLimit else { return Array(0..<max(0, count)) }
         // Adjacent providers often share an upstream. Sample every section
@@ -3983,6 +4000,12 @@ struct PlayerSubtitleTrackPreference: Equatable {
 }
 
 enum SearchEpisodeRecovery {
+    // The resolver exhausts a single provider. Only the outer playback
+    // request knows when the matched alternatives have also failed.
+    static func routeStage(_ stage: PlaybackResolutionState, checkingBackup: Bool) -> PlaybackResolutionState {
+        stage == .exhausted && checkingBackup ? .retrying : stage
+    }
+
     // Some spiders only supply the year in detail responses. A sparse
     // card may be inspected but cannot authorize an episode switch.
     static func canInspectCard(_ current: VideoSummary, _ other: VideoSummary) -> Bool {
@@ -4044,11 +4067,13 @@ enum NextEpisodePreparationPolicy {
 
     // Limit speculation to a contiguous sequence of ordinary HLS episodes.
     // Do not cross a different host, bonus content or a missing episode.
-    static func following(_ current: PlayEpisode, in source: PlaySource) -> [PlayEpisode] {
+    static func following(
+        _ current: PlayEpisode, in source: PlaySource, duringPlayback: Bool = false
+    ) -> [PlayEpisode] {
         guard let index = source.episodes.firstIndex(of: current) else { return [] }
         var previous = current
         var result: [PlayEpisode] = []
-        for episode in source.episodes.dropFirst(index + 1).prefix(2) {
+        for episode in source.episodes.dropFirst(index + 1).prefix(duringPlayback ? 3 : 2) {
             let from = EpisodeNameParser.presentation(for: previous)
             let to = EpisodeNameParser.presentation(for: episode)
             guard !from.isSpecial, !to.isSpecial, let number = from.episodeNumber,
@@ -5540,6 +5565,7 @@ final class AppState: ObservableObject {
     private var siteActionStatusDismissTask: Task<Void, Never>?
     private var activePlayback: ActivePlaybackContext?
     private var currentEpisodeSkipSettingsKey: String?
+    var hasEpisodeSkipSettings: Bool { currentEpisodeSkipSettingsKey != nil }
     private var didApplyCurrentIntro = false
     private var didSkipCurrentOutro = false
     private var detectedAdTimeline: HLSAdTimeline?
@@ -11167,12 +11193,10 @@ final class AppState: ObservableObject {
     func prepareSourcePreview(_ cluster: SearchResultCluster) {
         cancelSourcePreview()
         guard autoPlayNextEpisode, !incognitoMode, !isPlayerPresented, !isShutdownRequested,
-              let id = activeConfigurationRecord?.id, let card = cluster.primary,
-              card.resolvedContentKind == .media, !card.isFolder, card.action?.isEmpty != false,
-              let record = history.first(where: {
-                  $0.configurationID == id && $0.siteKey == card.siteKey && $0.videoID == card.videoID
-                      && $0.title == card.title && $0.duration > 0
-              }), let flag = record.sourceName, flag.lowercased().hasSuffix("m3u8"),
+              let id = activeConfigurationRecord?.id,
+              let (card, flag) = SearchProviderSelectionPolicy.directPreview(
+                  cluster, history: history, configurationID: id
+              ),
               let provider = providers[card.siteKey] as? AndroidDexSpiderSiteProvider else { return }
         // The detail page can join immediately, without waiting for the
         // first video's manifest, decoder or the remaining search sites.
@@ -11276,7 +11300,7 @@ final class AppState: ObservableObject {
         let budget = direct?.budget ?? EpisodeOpeningBudget()
         let task = Task<PreparedEpisode?, Never>(priority: .utility) { [weak self] in
             defer { direct?.cancel() }
-            if direct == nil { try? await Task.sleep(nanoseconds: delay) }
+            if direct == nil, delay > 0 { try? await Task.sleep(nanoseconds: delay) }
             guard !Task.isCancelled, let self, !self.incognitoMode,
                   self.autoPlayNextEpisode, !self.isShutdownRequested,
                   self.activeConfigurationRecord?.id == configurationID,
@@ -11314,13 +11338,18 @@ final class AppState: ObservableObject {
 
     private func fillLookahead(
         detail: VideoDetail, source: PlaySource, after current: PlayEpisode,
-        configurationID: UUID, provider: AndroidDexSpiderSiteProvider
+        configurationID: UUID, provider: AndroidDexSpiderSiteProvider, duringPlayback: Bool = false
     ) {
-        for (index, next) in NextEpisodePreparationPolicy.following(current, in: source).enumerated()
+        // Refill as soon as a prepared episode is claimed. The third slot
+        // covers another quick advance while the current load is in flight.
+        let following = NextEpisodePreparationPolicy.following(current, in: source, duringPlayback: duringPlayback)
+        for (index, next) in following.enumerated()
             where !lookahead.contains(where: { $0.episode == next }) {
             enqueueEpisode(detail: detail, source: source, episode: next,
                            configurationID: configurationID, provider: provider,
-                           delay: index == 0 ? 550_000_000 : 950_000_000, isFollowup: true)
+                           delay: duringPlayback ? UInt64(index) * 100_000_000
+                               : (index == 0 ? 550_000_000 : 950_000_000),
+                           isFollowup: true)
         }
         if !lookahead.isEmpty { expireLookahead() }
     }
@@ -11340,7 +11369,7 @@ final class AppState: ObservableObject {
                     current: first.url, next: second.url, flag: source.name
                 ) else { return }
         enqueueEpisode(detail: detail, source: source, episode: first, configurationID: configurationID,
-                       provider: provider, delay: 200_000_000, checkBackup: numbered)
+                       provider: provider, delay: 0, checkBackup: numbered)
         if numbered {
             expireLookahead()
         } else {
@@ -12195,7 +12224,7 @@ final class AppState: ObservableObject {
             && (authoritativePlaybackResult == nil || searchRecovery)
             && autoPlayNextEpisode && !incognitoMode
         if canPrepare, let android = provider as? AndroidDexSpiderSiteProvider {
-            let following = NextEpisodePreparationPolicy.following(episode, in: source)
+            let following = NextEpisodePreparationPolicy.following(episode, in: source, duringPlayback: true)
             lookahead.removeAll { pending in
                 guard pending.configurationID == playbackConfigurationID,
                       pending.siteKey == detail.summary.siteKey, pending.videoID == detail.summary.videoID,
@@ -12270,8 +12299,14 @@ final class AppState: ObservableObject {
             if playbackSessionID == sessionID { claimedBufferTask = nil }
         }
         activePlayerRequestID = sessionID
-        currentEpisodeSkipSettingsKey = nil
-        episodeSkipSettings = EpisodeSkipSettings()
+        let requestedSkipKey = EpisodeSkipSettings.settingKey(
+            configurationID: playbackConfigurationID, siteKey: detail.summary.siteKey,
+            videoID: detail.summary.videoID
+        )
+        if currentEpisodeSkipSettingsKey != requestedSkipKey {
+            currentEpisodeSkipSettingsKey = nil
+            episodeSkipSettings = EpisodeSkipSettings()
+        }
         didApplyCurrentIntro = false
         didSkipCurrentOutro = false
         detectedAdTimeline = nil
@@ -12306,7 +12341,7 @@ final class AppState: ObservableObject {
             lookahead = carried
             carried.removeAll()
             fillLookahead(detail: detail, source: source, after: episode,
-                          configurationID: playbackConfigurationID, provider: android)
+                          configurationID: playbackConfigurationID, provider: android, duringPlayback: true)
         }
         playbackResolutionState = .resolving
         playerPresentedError = nil
@@ -12840,7 +12875,9 @@ final class AppState: ObservableObject {
                     }
                     switch event {
                     case .state(let resolutionState):
-                        playbackResolutionState = resolutionState
+                        playbackResolutionState = SearchEpisodeRecovery.routeStage(
+                            resolutionState, checkingBackup: recoveryLookup != nil
+                        )
                     case .attempting(var attempt):
                         attemptsInCandidate = max(attemptsInCandidate, attempt.number)
                         attempt.number += completedAttempts
@@ -16415,7 +16452,14 @@ final class AppState: ObservableObject {
             .currentAndNext(for: channel, at: date) ?? (nil, nil)
     }
 
+    var isTryingPlaybackBackup: Bool {
+        !isLivePlayback && playbackResolutionState == .retrying && recoveryLookup != nil
+    }
+
     var playbackStageDescription: String {
+        if isTryingPlaybackBackup {
+            return L10n.string("player.stage.retrying", fallback: "Source Failed; Trying Another")
+        }
         if case .failed = playerSnapshot.status {
             return L10n.string("player.stage.failed", fallback: "Playback Failed")
         }

@@ -2494,6 +2494,29 @@ final class MacBoxTests: XCTestCase {
         XCTAssertEqual(ordered(other), items)
     }
 
+    func testDirectPreviewSkipsNumberedHistoryWithoutChangingPickerOrder() {
+        let id = UUID()
+        let items = ["a", "b"].map { VideoSummary(siteKey: $0, siteName: $0, videoID: "1", title: "Series") }
+        let cluster = SearchResultCluster(id: "series", title: "Series", year: nil, sources: items)
+        var record = HistoryRecord(configurationID: id, siteKey: "b", videoID: "1", title: "Series", duration: 100)
+        record.sourceName = "jjm3u8"
+        var primary = record
+        primary.siteKey = "a"
+        primary.sourceName = "线路二"
+        func preview(_ item: HistoryRecord) -> VideoSummary? {
+            SearchProviderSelectionPolicy.directPreview(cluster, history: [primary, item], configurationID: id)?.0
+        }
+        XCTAssertEqual(preview(record), items[1])
+        record.configurationID = UUID()
+        XCTAssertNil(preview(record))
+        record.configurationID = id
+        record.videoID = "2"
+        XCTAssertNil(preview(record))
+        record.videoID = "1"
+        record.duration = 0
+        XCTAssertNil(preview(record))
+    }
+
     func testAndroidCombinedForwardReadbackRequiresEveryPairOnSameDevice() {
         let forwards = [AndroidPortForwardIdentity(hostPort: 19978, devicePort: 9978),
                         AndroidPortForwardIdentity(hostPort: 18096, devicePort: 8096),
@@ -2506,6 +2529,13 @@ final class MacBoxTests: XCTestCase {
         XCTAssertFalse(ready(first))
         XCTAssertFalse(ready(first + "emulator-5556 tcp:16677 tcp:6677"))
         XCTAssertFalse(ready(first + "emulator-5554 tcp:16677 tcp:8096"))
+    }
+
+    func testSearchRecoveryDoesNotExhaustWhileCheckingAnotherProvider() {
+        XCTAssertEqual(SearchEpisodeRecovery.routeStage(.exhausted, checkingBackup: true), .retrying)
+        XCTAssertEqual(SearchEpisodeRecovery.routeStage(.exhausted, checkingBackup: false), .exhausted)
+        XCTAssertEqual(SearchEpisodeRecovery.routeStage(.playing, checkingBackup: true), .playing)
+        XCTAssertEqual(SearchEpisodeRecovery.routeStage(.failed, checkingBackup: false), .failed)
     }
 
     func testSearchRecoveryRequiresSameSeriesAndUniqueNumberedHLS() {
@@ -3452,6 +3482,18 @@ final class MacBoxTests: XCTestCase {
         other.action = "settings"
         XCTAssertFalse(NextEpisodePreparationPolicy.matchesPreview(other, selection: other,
                                                                    configurationID: id, activeID: id))
+    }
+
+    func testPlaybackLookaheadRollsForwardWithoutCrossingGaps() {
+        let episodes = ["1","2","3","4","5","7"].map { PlayEpisode(name: $0, url: "id-" + $0) }
+        let line = PlaySource(name: "jjm3u8", episodes: episodes)
+        func next(_ index: Int) -> [String] {
+            NextEpisodePreparationPolicy.following(episodes[index], in: line, duringPlayback: true).map { $0.name }
+        }
+        XCTAssertEqual(next(0), ["2", "3", "4"])
+        XCTAssertEqual(next(1), ["3", "4", "5"])
+        XCTAssertEqual(next(2), ["4", "5"])
+        XCTAssertEqual(next(4), [])
     }
 
     func testLookaheadOnlyStagesTwoContiguousEpisodes() {
